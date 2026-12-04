@@ -269,6 +269,32 @@ button{cursor:pointer}
 .flow-text li.cont-item{list-style:none}
 .flow-text li.cont-item::before{content:none}
 .flow-text ul.cont,.flow-text ol.cont{margin-top:0}
+/* --- inset blocks: verse / letter / epigraph --- */
+.flow-text .box{margin:0 0 var(--pspace,.62em)}
+.flow-text .box>:last-child{margin-bottom:0}
+.flow-text .box p{text-align:left}
+
+/* poem */
+.flow-text .box-verse{margin:.45em 0 1.05em;padding-left:var(--vindent,10mm)}
+.flow-text .pline{white-space:pre-wrap;margin:0;text-align:left;text-indent:0;
+  line-height:calc(var(--lh,1.5) * .98);
+  hyphens:none;-webkit-hyphens:none;word-break:normal;overflow-wrap:normal}
+.flow-text .vattrib{margin-top:.35em;font-style:italic;color:#454545;padding-left:2.2em;
+  white-space:pre-wrap;text-align:left}
+.flow-text .vgap{height:.72em}
+.flow-text .box-verse.brk > .vgap:last-child{display:none}
+
+/* inserted letter / quoted document */
+.flow-text .box-letter{margin:1.15em 0 1.35em;padding:.8em .9em .15em;
+  font-size:var(--lscale,.95em);line-height:calc(var(--lh,1.5) * .96);
+  border-top:.5pt solid #b3aa97;border-bottom:.5pt solid #b3aa97;background:#fcfbf7}
+.flow-text .box-letter.brk{border-bottom:0}
+.flow-text .box-letter.cont{border-top:0}
+.flow-text .box-letter-hand{font-family:"Segoe Script","Bradley Hand",cursive}
+
+/* pull-quote / epigraph */
+.flow-text .box-epigraph{margin:.9em 0 1.1em;padding-left:calc(var(--indent,8mm) * 2);
+  font-size:.96em;line-height:calc(var(--lh,1.5) * .98)}
 .pnum{position:absolute;left:0;right:0;text-align:center;font-size:9pt;color:#3a3a3a}
 </style>
 </head>
@@ -348,6 +374,14 @@ button{cursor:pointer}
           </section>
 
           <section class="group">
+            <h3>Verse &amp; insets</h3>
+            <div class="settings">
+              <label>Verse indent (mm)<input type="number" data-t="verseIndent" min="0" max="60" step="1" inputmode="numeric"></label>
+              <label>Letter size (%)<input type="number" data-t="letterSize" min="70" max="110" step="1" inputmode="numeric"></label>
+            </div>
+          </section>
+
+          <section class="group">
             <h3>Page numbers</h3>
             <div class="settings">
               <label>First number<input type="number" data-n="start" min="1" max="9999" step="1" inputmode="numeric"></label>
@@ -406,7 +440,11 @@ function newBook(title = 'Untitled book') {
     id: uid(),
     title,
     geometry: { w: 148, h: 210, mt: 18, mr: 16, mb: 18, ml: 16 },   // A5 default
-    type: { font: 'Georgia, serif', size: 11, leading: 1.5, indent: 8, pspace: 0.62, hyphen: 'manual' },
+    type: {
+      font: 'Georgia, serif', size: 11, leading: 1.5, indent: 8,
+      pspace: 0.62, hyphen: 'manual',
+      verseIndent: 10, letterSize: 95
+    },
     numbering: { start: 1, mode: 'all' },
     pages: []
   };
@@ -435,6 +473,8 @@ function migrate(b) {
   if (!b.type) b.type = {};
   if (b.type.pspace === undefined) b.type.pspace = 0.62;
   if (b.type.hyphen === undefined) b.type.hyphen = 'manual';   // never split words by default
+  if (b.type.verseIndent === undefined) b.type.verseIndent = 10;
+  if (b.type.letterSize  === undefined) b.type.letterSize  = 95;
   if (!b.numbering) b.numbering = { start: 1, mode: 'all' };
   return b;
 }
@@ -489,6 +529,93 @@ function expandGaps(root) {
   hits.forEach(n => { n.nodeValue = (n.nodeValue || '').replace(GAP_ANY, ''); });
 }
 
+/* ============================ inline markdown ============================ */
+function mdInline(s) {
+  return esc(s)
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[^\w])\*(?!\s)([^*]+?)\*(?=[^\w]|$)/g, '$1<em>$2</em>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>');
+}
+
+/* ============================ inset blocks: verse / letter / epigraph ============================ */
+/* :::kind [modifiers]  …  :::   → a real element, paginated by the normal flow */
+const BOX_KINDS = {
+  verse: 'verse', poem: 'verse', poetry: 'verse', stanza: 'verse',
+  letter: 'letter',
+  epigraph: 'epigraph', quote: 'epigraph'
+};
+const BOX_OPEN = /^[ \t]*:::[ \t]*([a-zA-Z][\w-]*)[ \t]*(.*)$/;
+const BOX_SHUT = /^[ \t]*:::[ \t]*$/;
+const BOX_SLOT = /^\s*\[\[\[BPBOX:(\d+)\]\]\]\s*$/;
+
+/* fenced :::kind … ::: → placeholder line + registry (fences inside <pre> ignored) */
+function markBlocks(md) {
+  const lines = String(md || '').replace(/\r\n?/g, '\n').split('\n');
+  const reg = [], out = [];
+  let fence = false;
+  for (let i = 0; i < lines.length; i++) {
+    if (/^[ \t]*(`{3,}|~{3,})/.test(lines[i])) { fence = !fence; out.push(lines[i]); continue; }
+    if (fence) { out.push(lines[i]); continue; }
+
+    const m = BOX_OPEN.exec(lines[i]);
+    const kind = m && BOX_KINDS[m[1].toLowerCase()];
+    if (!kind) { out.push(lines[i]); continue; }
+
+    let j = i + 1;
+    const body = [];
+    for (; j < lines.length && !BOX_SHUT.test(lines[j]); j++) body.push(lines[j]);
+    if (j >= lines.length) { out.push(lines[i]); continue; }   // unclosed: leave text as typed
+
+    reg.push({ kind, mods: (m[2] || '').trim().split(/\s+/).filter(Boolean), inner: body.join('\n') });
+    out.push('', '[[[BPBOX:' + (reg.length - 1) + ']]]', '');
+    i = j;
+  }
+  return { md: out.join('\n'), reg };
+}
+
+function buildBox(item) {
+  const el = document.createElement('div');
+  el.className = 'box box-' + item.kind;
+  item.mods.forEach(t => {                       // :::letter hand → .box-letter-hand
+    const c = t.replace(/[^a-z0-9-]/gi, '').toLowerCase();
+    if (c) el.classList.add('box-' + item.kind + '-' + c);
+  });
+
+  if (item.kind === 'verse') {
+    String(item.inner).split('\n').forEach(line => {
+      if (!line.trim()) {
+        const g = document.createElement('div');
+        g.className = 'vgap';
+        el.appendChild(g);
+        return;
+      }
+      const lead = (line.match(/^\s*/) || [''])[0];     // leading spaces = indent
+      const body = line.slice(lead.length);
+      const d = document.createElement('div');
+      d.className = 'pline' + (/^[—–-]{1,2}\s*\S/.test(body) ? ' vattrib' : '');
+      d.innerHTML = lead + mdInline(body);
+      el.appendChild(d);
+    });
+  } else {
+    el.innerHTML = mdToHTML(markGaps(item.inner));
+    const last = el.lastElementChild;
+    if (last && last.tagName === 'P' && /^\s*[—–-]{1,2}\s/.test(last.textContent || ''))
+      last.classList.add('vattrib');                    // trailing attribution
+  }
+  expandGaps(el);
+  return el;
+}
+
+function expandBoxes(root, reg) {
+  Array.from(root.querySelectorAll('p')).forEach(p => {
+    const m = BOX_SLOT.exec(p.textContent || '');
+    if (!m) return;
+    const item = reg[+m[1]];
+    if (!item) { p.remove(); return; }
+    p.replaceWith(buildBox(item));
+  });
+}
+
 /* ============================ markdown ============================ */
 function mdToHTML(md) {
   const src = String(md || '');
@@ -499,10 +626,7 @@ function mdToHTML(md) {
   return miniMD(src);
 }
 function miniMD(src) {
-  const inline = s => esc(s)
-    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/(^|[^\w])\*(?!\s)([^*]+?)\*(?=[^\w]|$)/g, '$1<em>$2</em>')
-    .replace(/`([^`]+)`/g, '<code>$1</code>');
+  const inline = mdInline;
   return src.split(/\n{2,}/).map(block => {
     const b = block.trim();
     if (!b) return '';
@@ -543,6 +667,7 @@ function lineEl(ln, ty) {
 /* blocks that must never be cut in half */
 const ATOMIC = new Set(['H1','H2','H3','H4','H5','H6','PRE','TABLE','THEAD','TBODY','TR','HR','IMG','FIGURE','VIDEO','IFRAME']);
 const isGapEl = el => !!(el.classList && el.classList.contains('gap'));
+const isBox   = el => !!(el.classList && el.classList.contains('box'));
 const isAtomic = el => ATOMIC.has(el.tagName) || isGapEl(el);
 
 /* whitespace test used both for word boundaries and trimming */
@@ -582,7 +707,7 @@ function textIndex(el) {
   return { nodes, flat, total };
 }
 
-/* flat index -> {node, offset} */
+/* flat index → {node, offset} */
 function posAt(nodes, i) {
   for (const it of nodes) if (i < it.e) return { node: it.n, off: i - it.s };
   const last = nodes[nodes.length - 1];
@@ -602,7 +727,7 @@ function bottomBefore(el, pos) {
   return b === -1e9 ? null : b;
 }
 
-/* find the last WORD boundary whose preceding text still fits above limitY.
+/* last WORD boundary whose preceding text still fits above limitY.
    Returns { frag, cut } — frag is the part that belongs on the next page. */
 function splitNode(el, limitY) {
   const { nodes, flat, total } = textIndex(el);
@@ -669,24 +794,33 @@ function splitList(list, limitY) {
 function splitBlock(el, limitY) {
   const tag = el.tagName;
 
-  if (tag === 'UL' || tag === 'OL') return splitList(list, limitY) && splitList(el, limitY);
+  if (el.classList && el.classList.contains('pline')) return null;   // never cut a verse line
 
-  if (tag === 'BLOCKQUOTE' || tag === 'FIGURE') {
+  if (tag === 'UL' || tag === 'OL') return splitList(el, limitY);
+
+  if (tag === 'BLOCKQUOTE' || tag === 'FIGURE' || isBox(el)) {
     const kids = Array.from(el.children);
     if (!kids.length) return null;
+
+    const dropGap = t => {
+      while (t.firstElementChild && t.firstElementChild.classList.contains('vgap'))
+        t.firstElementChild.remove();
+      return t;
+    };
+
     const i = kids.findIndex(k => k.getBoundingClientRect().bottom > limitY);
     if (i < 0) return null;
     if (i > 0) {
       const tail = el.cloneNode(false);
       kids.slice(i).forEach(k => tail.appendChild(k));
-      return { tail, frag: null };
+      return { tail: dropGap(tail), frag: null };
     }
     const inner = splitBlock(kids[0], limitY);
     if (!inner) return null;
     const tail = el.cloneNode(false);
     tail.appendChild(inner.tail);
     kids.slice(1).forEach(k => tail.appendChild(k));
-    return { tail, frag: inner.frag };
+    return { tail: dropGap(tail), frag: inner.frag };
   }
 
   if (isAtomic(el)) return null;
@@ -722,6 +856,8 @@ function buildPages(bk, mount) {
     inner.style.setProperty('--lh', String(num(ty.leading, 1.5)));
     inner.style.setProperty('--indent', num(ty.indent, 8) + 'mm');
     inner.style.setProperty('--pspace', num(ty.pspace, 0.62) + 'em');
+    inner.style.setProperty('--vindent', num(ty.verseIndent, 10) + 'mm');
+    inner.style.setProperty('--lscale', (num(ty.letterSize, 95) / 100) + 'em');
   }
 
   function makePage(src) {
@@ -825,11 +961,14 @@ function buildPages(bk, mount) {
     let html = '';
     if ((src.title || '').trim()) html += '<h1 class="ch-title">' + esc(src.title) + '</h1>';
     if ((src.subtitle || '').trim()) html += '<p class="ch-sub">' + esc(src.subtitle) + '</p>';
-    html += mdToHTML(markGaps(src.md || ''));
+
+    const parsed = markBlocks(src.md || '');
+    html += mdToHTML(markGaps(parsed.md));
 
     const box = document.createElement('div');
     box.innerHTML = html;
     expandGaps(box);
+    expandBoxes(box, parsed.reg);
     Array.from(box.children).forEach(b => placeFlow(b, 0));
   });
 
@@ -1077,9 +1216,11 @@ function chapterCard(p, i) {
           <input class="gapn" type="number" inputmode="decimal" min="0.5" max="10" step="0.5" value="1" title="How many blank body lines to insert">
         </label>
         <button class="mini" data-act="insGap" title="Insert a gap at the caret">+ Insert gap</button>
-        <span class="tagname">or type <code>[[gap:2]]</code> on its own line</span>
+        <button class="mini" data-act="insBox" data-box="verse"  title="Insert a poem">+ Poem</button>
+        <button class="mini" data-act="insBox" data-box="letter" title="Insert a letter">+ Letter</button>
+        <span class="tagname">or type <code>[[gap:2]]</code>, <code>:::verse</code>, <code>:::letter</code></span>
       </div>
-      <div class="hint">A gap adds N blank body lines at that spot (on top of the normal paragraph space) and snaps to the leading, so it holds when you change font or size. Long paragraphs still flow across pages, keep their styling, and never break inside a word.</div>
+      <div class="hint">A gap adds N blank body lines at that spot (on top of the normal paragraph space) and snaps to the leading, so it holds when you change font or size. Long paragraphs still flow across pages, keep their styling, and never break inside a word. Poems break between lines, letters between paragraphs.</div>
     </div>
   </article>`;
 }
@@ -1092,7 +1233,7 @@ function renderPages() {
 
 function renderAll() { syncSettings(); renderBooks(); renderPages(); renderPreview(); }
 
-/* ============================ caret memory for gap inserts ============================ */
+/* ============================ caret memory for inserts ============================ */
 const caret = new Map();
 function trackCaret(t) {
   const card = t.closest('.card');
@@ -1248,6 +1389,25 @@ document.addEventListener('click', e => {
       const e2 = Math.max(s, Math.min(pos.e, ta.value.length));
       ta.value = ta.value.slice(0, s) + marker + ta.value.slice(e2);
       const np = s + marker.length;
+      p.md = ta.value;
+      caret.set(p.id, { s: np, e: np });
+      save(); queue();
+      try { ta.focus({ preventScroll: true }); ta.setSelectionRange(np, np); } catch (err) {}
+      return;
+    }
+    /* insert a verse / letter skeleton at the caret */
+    case 'insBox': {
+      if (!p) return;
+      const ta = card.querySelector('textarea[data-f="md"]');
+      if (!ta) return;
+      const tpl = (btn.dataset.box === 'letter')
+        ? '\n\n:::letter\nDear —\n\nA short note, set as an inset document.\n\n— A.\n:::\n\n'
+        : '\n\n:::verse\nRoses are red,\n  violets are blue,\n— Someone\n:::\n\n';
+      const pos = caret.get(p.id) || { s: ta.value.length, e: ta.value.length };
+      const s = Math.max(0, Math.min(pos.s, ta.value.length));
+      const e2 = Math.max(s, Math.min(pos.e, ta.value.length));
+      ta.value = ta.value.slice(0, s) + tpl + ta.value.slice(e2);
+      const np = s + tpl.length;
       p.md = ta.value;
       caret.set(p.id, { s: np, e: np });
       save(); queue();
