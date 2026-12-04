@@ -129,6 +129,15 @@ button{cursor:pointer}
 .hint{font-size:11.5px;color:var(--muted);margin-top:7px;line-height:1.45}
 .hint code{background:#f1eee6;padding:1px 4px;border-radius:4px}
 
+/* ---------- gap row ---------- */
+.gaprow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;padding:7px 8px;
+  border:1px dashed #e2dccd;border-radius:9px;background:#fdfcf9}
+.gaprow .sel{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.gaprow .sel input{width:64px;border:1px solid var(--line);border-radius:7px;padding:5px 6px;text-align:center;
+  background:#fff;min-height:32px;font-size:13px;text-transform:none;letter-spacing:0;color:var(--ink)}
+.gaprow .tagname{font-size:11px;color:var(--muted);line-height:1.4}
+.gaprow code{background:#f1eee6;padding:1px 4px;border-radius:4px;font-size:11px}
+
 /* ---------- lines editor ---------- */
 .lines{margin-top:8px;display:flex;flex-direction:column;gap:7px}
 .line{border:1px solid #eeeae1;border-radius:9px;padding:7px;background:#fdfcf9}
@@ -198,6 +207,10 @@ button{cursor:pointer}
   .card-body textarea{font-size:16px;min-height:230px;padding:11px}
   .chk{min-height:40px}.chk input{width:20px;height:20px}
   .sel select,.mini{min-height:40px}
+  .gaprow{padding:8px}
+  .gaprow .sel{flex:1 1 auto}
+  .gaprow .sel input{min-height:40px;font-size:16px;width:70px}
+  .gaprow .mini{flex:1 1 100%;min-height:40px}
   .line{padding:8px}
   .lctl{gap:8px}
   .lctl .lf{flex:1 1 100%;width:auto;height:40px;font-size:14px}
@@ -223,9 +236,10 @@ button{cursor:pointer}
 .page-inner{position:absolute;overflow:visible}
 .custom{height:100%}
 .cline{white-space:pre-wrap;line-height:1.25;min-height:1em}
-.flow-text{color:#111;font-family:Georgia,serif;font-size:11pt;line-height:1.5;--indent:8mm;hyphens:auto}
+.flow-text{color:#111;font-family:Georgia,serif;font-size:11pt;line-height:1.5;
+  --lh:1.5;--indent:8mm;--pspace:.62em;hyphens:auto}
 .flow-text>:first-child{margin-top:0}
-.flow-text p{margin:0 0 .62em;text-align:justify}
+.flow-text p{margin:0 0 var(--pspace,.62em);text-align:justify}
 .flow-text h1,.flow-text h2,.flow-text h3,.flow-text h4{font-weight:700;line-height:1.16;margin:1.1em 0 .45em;text-align:left;hyphens:none;break-after:avoid}
 .flow-text h1{font-size:1.9em}.flow-text h2{font-size:1.45em}.flow-text h3{font-size:1.18em}.flow-text h4{font-size:1.02em}
 .flow-text ul,.flow-text ol{margin:0 0 .7em;padding-left:1.15em}
@@ -241,6 +255,8 @@ button{cursor:pointer}
 .flow-text th,.flow-text td{border:.5pt solid #bbb;padding:.25em .4em;text-align:left}
 .flow-text .ch-title{font-size:2.1em;letter-spacing:-.012em;margin:0 0 .3em}
 .flow-text .ch-sub{font-style:italic;color:#555;margin:0 0 1.7em;font-size:1.05em}
+/* --- manual vertical rhythm: N blank body lines --- */
+.flow-text .gap{height:calc(var(--lh,1.5) * 1em * var(--gap,1));margin:0;padding:0;border:0;background:none}
 /* --- mid-block page breaks: identical styles on both sides of the break --- */
 .flow-text .brk{margin-bottom:0;text-align-last:left}
 .flow-text .cont{margin-top:0}
@@ -317,6 +333,7 @@ button{cursor:pointer}
               <label>Size (pt)<input type="number" data-t="size" min="4" max="40" step="0.5" inputmode="decimal"></label>
               <label>Leading<input type="number" data-t="leading" min="1" max="2.5" step="0.05" inputmode="decimal"></label>
               <label>Indent (mm)<input type="number" data-t="indent" min="0" max="60" step="1" inputmode="numeric"></label>
+              <label>Para space (em)<input type="number" data-t="pspace" min="0" max="4" step="0.05" inputmode="decimal"></label>
             </div>
           </section>
 
@@ -368,6 +385,7 @@ const uid = () => Math.random().toString(36).slice(2, 8) + Date.now().toString(3
 const esc = s => String(s == null ? '' : s)
   .replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 const num = (v, d) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
+const tidy = n => String(Math.round(n * 100) / 100);
 const stage = $('#stage');
 
 /* ============================ model ============================ */
@@ -378,7 +396,7 @@ function newBook(title = 'Untitled book') {
     id: uid(),
     title,
     geometry: { w: 148, h: 210, mt: 18, mr: 16, mb: 18, ml: 16 },   // A5 default
-    type: { font: 'Georgia, serif', size: 11, leading: 1.5, indent: 8 },
+    type: { font: 'Georgia, serif', size: 11, leading: 1.5, indent: 8, pspace: 0.62 },
     numbering: { start: 1, mode: 'all' },
     pages: []
   };
@@ -406,7 +424,14 @@ function loadState() {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (raw && Array.isArray(raw.books) && raw.books.length) {
-      raw.books.forEach(b => { b.pages = b.pages || []; });
+      raw.books.forEach(b => {
+        b.pages = b.pages || [];
+        b.books = b.books; // no-op guard
+        if (!b.geometry) b.geometry = { w: 148, h: 210, mt: 18, mr: 16, mb: 18, ml: 16 };
+        if (!b.type) b.type = {};
+        if (b.type.pspace === undefined) b.type.pspace = 0.62;
+        if (!b.numbering) b.numbering = { start: 1, mode: 'all' };
+      });
       if (!raw.books.some(b => b.id === raw.activeId)) raw.activeId = raw.books[0].id;
       return raw;
     }
@@ -422,6 +447,33 @@ function queue() {
   clearTimeout(saveT); clearTimeout(prevT);
   saveT = setTimeout(save, 300);
   prevT = setTimeout(renderPreview, 260);
+}
+
+/* ============================ gaps (manual vertical rhythm) ============================ */
+/* a line that is only [[gap]] / [[gap:2]] / [[gap:0.5]] becomes N blank body lines */
+const GAP_LINE = /^[ \t]*\[\[[ \t]*gap[ \t]*(?::[ \t]*([0-9]*\.?[0-9]+)[ \t]*)?\]\][ \t]*$/gim;
+const GAP_TOKEN = /^BPGAP([0-9]*\.?[0-9]+)END$/;
+const GAP_ANY = /BPGAP[0-9.]*END/g;
+const clampGap = v => Math.min(20, Math.max(0, num(v, 1)));
+
+function markGaps(md) {
+  return String(md || '').replace(GAP_LINE, (m, n) => '\n\nBPGAP' + tidy(clampGap(n)) + 'END\n\n');
+}
+
+function expandGaps(root) {
+  Array.from(root.querySelectorAll('p')).forEach(p => {
+    const m = GAP_TOKEN.exec((p.textContent || '').trim());
+    if (!m) return;
+    const d = document.createElement('div');
+    d.className = 'gap';
+    d.style.setProperty('--gap', m[1]);
+    p.replaceWith(d);
+  });
+  // leftovers (marker typed mid-line) — remove rather than print the token
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const hits = [];
+  while (w.nextNode()) if (GAP_ANY.test(w.currentNode.nodeValue || '')) hits.push(w.currentNode);
+  hits.forEach(n => { n.nodeValue = (n.nodeValue || '').replace(GAP_ANY, ''); });
 }
 
 /* ============================ markdown ============================ */
@@ -477,7 +529,8 @@ function lineEl(ln, ty) {
 
 /* blocks that must never be cut in half */
 const ATOMIC = new Set(['H1','H2','H3','H4','H5','H6','PRE','TABLE','THEAD','TBODY','TR','HR','IMG','FIGURE','VIDEO','IFRAME']);
-const isAtomic = el => ATOMIC.has(el.tagName);
+const isGapEl = el => !!(el.classList && el.classList.contains('gap'));
+const isAtomic = el => ATOMIC.has(el.tagName) || isGapEl(el);
 
 function lineHeightPx(el) {
   const cs = getComputedStyle(el);
@@ -628,7 +681,9 @@ function buildPages(bk, mount) {
     inner.style.fontFamily = ty.font || 'Georgia, serif';
     inner.style.fontSize = num(ty.size, 11) + 'pt';
     inner.style.lineHeight = String(num(ty.leading, 1.5));
+    inner.style.setProperty('--lh', String(num(ty.leading, 1.5)));
     inner.style.setProperty('--indent', num(ty.indent, 8) + 'mm');
+    inner.style.setProperty('--pspace', num(ty.pspace, 0.62) + 'em');
   }
 
   function makePage(src) {
@@ -658,6 +713,9 @@ function buildPages(bk, mount) {
   function placeFlow(block, depth) {
     depth = depth || 0;
     if (depth > 400 || ctx.pages > 4000) { ctx.inner.appendChild(block); ctx.fresh = false; return; }
+
+    // a gap at the very top of a page adds nothing — the break already separates them
+    if (isGapEl(block) && ctx.fresh) return;
 
     const ir = ctx.inner.getBoundingClientRect();
     ctx.inner.appendChild(block);
@@ -719,12 +777,12 @@ function buildPages(bk, mount) {
     let html = '';
     if ((src.title || '').trim()) html += '<h1 class="ch-title">' + esc(src.title) + '</h1>';
     if ((src.subtitle || '').trim()) html += '<p class="ch-sub">' + esc(src.subtitle) + '</p>';
-    html += mdToHTML(src.md || '');
+    html += mdToHTML(markGaps(src.md || ''));
 
     const box = document.createElement('div');
     box.innerHTML = html;
-    const blocks = Array.from(box.children);   // detached, still styled by .flow-text in the page
-    blocks.forEach(b => placeFlow(b, 0));
+    expandGaps(box);
+    Array.from(box.children).forEach(b => placeFlow(b, 0));
   });
 
   const mode = (bk.numbering && bk.numbering.mode) || 'all';
@@ -966,7 +1024,14 @@ function chapterCard(p, i) {
       <input class="t1" data-f="title" value="${esc(p.title)}" placeholder="Chapter title (optional)">
       <input class="t2" data-f="subtitle" value="${esc(p.subtitle)}" placeholder="Subtitle (optional)">
       <textarea data-f="md" spellcheck="false" placeholder="Paste a chapter's worth of Markdown here…">${esc(p.md)}</textarea>
-      <div class="hint">Long paragraphs flow across pages and keep their styling. Indent a letter or poem with <code>&gt;</code> at the start of the block.</div>
+      <div class="gaprow">
+        <label class="sel">Blank lines
+          <input class="gapn" type="number" inputmode="decimal" min="0.5" max="10" step="0.5" value="1" title="How many blank body lines to insert">
+        </label>
+        <button class="mini" data-act="insGap" title="Insert a gap at the caret">+ Insert gap</button>
+        <span class="tagname">or type <code>[[gap:2]]</code> on its own line</span>
+      </div>
+      <div class="hint">A gap adds N blank body lines at that spot (on top of the normal paragraph space) and snaps to the leading, so it holds when you change font or size. Long paragraphs still flow across pages and keep their styling.</div>
     </div>
   </article>`;
 }
@@ -978,6 +1043,17 @@ function renderPages() {
 }
 
 function renderAll() { syncSettings(); renderBooks(); renderPages(); renderPreview(); }
+
+/* ============================ caret memory for gap inserts ============================ */
+const caret = new Map();
+function trackCaret(t) {
+  const card = t.closest('.card');
+  if (card) caret.set(card.dataset.id, { s: t.selectionStart || 0, e: t.selectionEnd || 0 });
+}
+['keyup','input','select','click','focus','focusout'].forEach(ev =>
+  document.addEventListener(ev, e => {
+    if (e.target && e.target.matches && e.target.matches('textarea[data-f="md"]')) trackCaret(e.target);
+  }, true));
 
 /* ============================ editing ============================ */
 function onField(e) {
@@ -1111,6 +1187,25 @@ document.addEventListener('click', e => {
       if (state.activeId === id) state.activeId = state.books[0].id;
       save(); renderAll(); return;
     }
+    /* insert a manual gap marker at the caret, without re-rendering the editor */
+    case 'insGap': {
+      if (!p) return;
+      const ta = card.querySelector('textarea[data-f="md"]');
+      if (!ta) return;
+      const nEl = card.querySelector('.gapn');
+      const n = clampGap(nEl ? nEl.value : 1) || 1;
+      const marker = '\n\n[[gap:' + tidy(n) + ']]\n\n';
+      const pos = caret.get(p.id) || { s: ta.value.length, e: ta.value.length };
+      const s = Math.max(0, Math.min(pos.s, ta.value.length));
+      const e2 = Math.max(s, Math.min(pos.e, ta.value.length));
+      ta.value = ta.value.slice(0, s) + marker + ta.value.slice(e2);
+      const np = s + marker.length;
+      p.md = ta.value;
+      caret.set(p.id, { s: np, e: np });
+      save(); queue();
+      try { ta.focus({ preventScroll: true }); ta.setSelectionRange(np, np); } catch (err) {}
+      return;
+    }
     case 'addCustom': bk.pages.push(newCustom()); break;
     case 'addChapter': bk.pages.push(newChapter()); break;
     case 'up': move(-1); break;
@@ -1184,6 +1279,13 @@ $('#importJson').addEventListener('change', e => {
       if (!data || !Array.isArray(data.books) || !data.books.length) throw new Error('bad file');
       state = data;
       renamingId = null;
+      state.books.forEach(b => {
+        b.pages = b.pages || [];
+        if (!b.geometry) b.geometry = { w: 148, h: 210, mt: 18, mr: 16, mb: 18, ml: 16 };
+        if (!b.type) b.type = {};
+        if (b.type.pspace === undefined) b.type.pspace = 0.62;
+        if (!b.numbering) b.numbering = { start: 1, mode: 'all' };
+      });
       if (!state.books.some(b => b.id === state.activeId)) state.activeId = state.books[0].id;
       save(); closeNav(); renderAll();
     } catch (err) { alert('Could not read that backup: ' + err.message); }
