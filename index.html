@@ -25,13 +25,20 @@ button{cursor:pointer}
 .sidebar .new{margin:0 12px 10px;padding:11px;border-radius:9px;border:0;background:var(--accent);color:#fff;font-weight:600;font-size:13px}
 .sidebar .new:hover{background:#3a856f}
 #bookList{list-style:none;margin:0;padding:0 8px;overflow:auto;flex:1;-webkit-overflow-scrolling:touch}
-#bookList li{display:flex;align-items:center;gap:8px;padding:11px 10px;border-radius:9px;cursor:pointer;color:#cfd3cc}
+#bookList li{display:flex;align-items:center;gap:6px;padding:9px 8px;border-radius:9px;cursor:pointer;color:#cfd3cc}
 #bookList li:hover{background:#242a29}
 #bookList li.on{background:#2c3a37;color:#fff}
-#bookList .bname{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#bookList .bmeta{font-size:10px;opacity:.55}
-#bookList .bdel{border:0;background:transparent;color:#8b918c;font-size:16px;padding:4px 6px;line-height:1}
-#bookList .bdel:hover{color:#ff8d7a}
+#bookList .bname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#bookList .bmeta{font-size:10px;opacity:.55;flex:none}
+#bookList .bedit,#bookList .bdel{width:28px;height:28px;flex:none;border:0;background:transparent;border-radius:7px;
+  display:grid;place-items:center;font-size:13px;line-height:1;color:#8b918c;padding:0}
+#bookList .bedit{opacity:.65}
+#bookList li:hover .bedit,#bookList li.on .bedit{opacity:1}
+#bookList .bedit:hover{background:#2f3a38;color:#fff}
+#bookList .bdel:hover{background:#3a2b28;color:#ff8d7a}
+#bookList .bren{flex:1;min-width:0;background:#0f1413;border:1px solid #4b5654;border-radius:7px;
+  color:#fff;padding:7px 8px;font-size:13px;outline:none}
+#bookList .bren:focus{border-color:#3a856f;box-shadow:0 0 0 2px rgba(58,133,111,.28)}
 .sidebar-foot{padding:10px 12px;padding-bottom:max(10px,env(safe-area-inset-bottom));
               border-top:1px solid #2a3030;display:flex;gap:8px}
 .sidebar-foot button,.sidebar-foot .filebtn{flex:1;text-align:center;padding:10px 6px;border-radius:8px;
@@ -200,6 +207,9 @@ button{cursor:pointer}
   .tgl,.del{width:40px;height:40px;font-size:14px}
   .lctl .ltext{margin-bottom:0}
   .badge{font-size:9px}
+  #bookList li{padding:10px 6px}
+  #bookList .bedit,#bookList .bdel{width:34px;height:34px;font-size:15px}
+  #bookList .bren{font-size:16px;padding:9px 8px}
 }
 @media (max-width:400px){
   .settings{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -252,7 +262,7 @@ button{cursor:pointer}
   <main class="main">
     <header class="toolbar">
       <button class="hamburger" data-act="toggleNav" aria-label="Books">☰</button>
-      <input id="bookTitle" class="titleInput" placeholder="Book title" aria-label="Book title">
+      <input id="bookTitle" class="titleInput" placeholder="Book title" aria-label="Book title" title="Rename this book">
       <button class="btn primary" data-act="exportPdf">
         <span class="lbl">Export PDF</span><span class="lbl-sm">PDF</span>
       </button>
@@ -353,7 +363,6 @@ const esc = s => String(s == null ? '' : s)
   .replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 const num = (v, d) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
 const stage = $('#stage');
-const SMALL = '(max-width:1180px)';
 
 /* ============================ model ============================ */
 const KEY = 'bookpress.v1';
@@ -730,6 +739,7 @@ function exportPDF() {
 
 /* ============================ chrome (tabs / drawers) ============================ */
 let activeTab = 'content';
+let renamingId = null;        // book id whose name is being edited inline
 
 function setTab(name) {
   activeTab = name;
@@ -746,18 +756,61 @@ function openNav() { document.body.classList.add('nav-open'); }
 function closeNav() { document.body.classList.remove('nav-open'); }
 
 $$('.tab').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
-document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') { closePreview(); closeNav(); }
-});
+
+/* ============================ book naming ============================ */
+function startRename(id) {
+  renamingId = id;
+  renderBooks();
+}
+
+function commitRename(keep = true) {
+  const id = renamingId;
+  renamingId = null;
+  if (!id) return;
+  const b = state.books.find(x => x.id === id);
+  const inp = $('#bookList .bren');
+  if (b && keep && inp) b.title = (inp.value || '').trim() || 'Untitled';
+  if (b && b.id === state.activeId) {
+    const t = $('#bookTitle');
+    t.value = b.title || '';
+  }
+  save();
+  renderBooks();
+}
+
+function cancelRename() {
+  renamingId = null;
+  renderBooks();
+}
 
 /* ============================ UI render ============================ */
 function renderBooks() {
-  $('#bookList').innerHTML = state.books.map(b => `
-    <li class="${b.id === state.activeId ? 'on' : ''}" data-bid="${b.id}">
-      <span class="bname">${esc(b.title || 'Untitled')}</span>
+  const list = $('#bookList');
+
+  // Never clobber an open inline editor (keeps the caret and typed text).
+  const open = list.querySelector('.bren');
+  if (renamingId && open && open.dataset.rename === renamingId) return;
+
+  list.innerHTML = state.books.map(b => {
+    const on = b.id === state.activeId ? ' on' : '';
+    if (b.id === renamingId) {
+      return `<li class="${on}" data-bid="${b.id}">
+        <input class="bren" data-rename="${b.id}" value="${esc(b.title || '')}"
+               placeholder="Book name" aria-label="Book name" autocomplete="off" spellcheck="false">
+      </li>`;
+    }
+    return `<li class="${on}" data-bid="${b.id}">
+      <span class="bname" title="${esc(b.title || 'Untitled')} — double-click to rename">${esc(b.title || 'Untitled')}</span>
       <span class="bmeta">${(b.pages || []).length}p</span>
-      <button class="bdel" data-act="delBook" data-bid="${b.id}" title="Delete book">×</button>
-    </li>`).join('');
+      <button class="bedit" data-act="renameBook" data-bid="${b.id}" title="Rename book" aria-label="Rename ${esc(b.title || 'book')}">✎</button>
+      <button class="bdel" data-act="delBook" data-bid="${b.id}" title="Delete book" aria-label="Delete book">×</button>
+    </li>`;
+  }).join('');
+
+  if (renamingId) {
+    const inp = list.querySelector('.bren');
+    if (inp && document.activeElement !== inp) { inp.focus(); inp.select(); }
+  }
 }
 
 function syncSettings() {
@@ -845,6 +898,9 @@ function onField(e) {
   const t = e.target;
   const bk = book();
 
+  // inline book rename: DOM holds the draft; nothing persists until commit
+  if (t.classList && t.classList.contains('bren')) return;
+
   const card = t.closest('.card');
   if (card) {
     const p = bk.pages.find(x => x.id === card.dataset.id);
@@ -880,17 +936,50 @@ function onField(e) {
     return;
   }
 
-  if (t.id === 'bookTitle') { bk.title = t.value; renderBooks(); queue(); }
+  if (t.id === 'bookTitle') {
+    bk.title = t.value;
+    const name = $(`#bookList li[data-bid="${bk.id}"] .bname`);
+    if (name) name.textContent = bk.title || 'Untitled';
+    else renderBooks();
+    queue();
+  }
 }
 document.addEventListener('input', onField);
 document.addEventListener('change', onField);
 
+/* keys: Enter commits a rename, Esc cancels it, otherwise Esc closes overlays */
+document.addEventListener('keydown', e => {
+  const inRename = renamingId && e.target.classList && e.target.classList.contains('bren');
+  if (inRename) {
+    if (e.key === 'Enter') { e.preventDefault(); commitRename(true); return; }
+    if (e.key === 'Escape') { e.preventDefault(); cancelRename(); return; }
+  }
+  if (e.key === 'Escape') { closePreview(); closeNav(); }
+});
+
+/* click away from the inline editor commits — deferred so the click still lands */
+document.addEventListener('focusout', e => {
+  const t = e.target;
+  if (!(t.classList && t.classList.contains('bren')) || !renamingId) return;
+  setTimeout(() => {
+    if (!renamingId) return;
+    const inp = $('#bookList .bren');
+    if (inp && document.activeElement === inp) return;   // refocused, keep editing
+    commitRename(true);
+  }, 140);
+});
+
 /* clicks */
 document.addEventListener('click', e => {
+  if (e.target.closest('.bren')) return;      // clicks inside the rename field
+
   const btn = e.target.closest('[data-act]');
   if (!btn) {
     const li = e.target.closest('#bookList li');
-    if (li) { state.activeId = li.dataset.bid; save(); closeNav(); renderAll(); }
+    if (li) {
+      if (renamingId) commitRename(true);
+      state.activeId = li.dataset.bid; save(); closeNav(); renderAll();
+    }
     return;
   }
   const act = btn.dataset.act;
@@ -914,6 +1003,7 @@ document.addEventListener('click', e => {
     case 'closeNav': closeNav(); return;
     case 'openPv': openPreview(); return;
     case 'closePv': closePreview(); return;
+    case 'renameBook': startRename(btn.dataset.bid); return;
     case 'preset': {
       const pr = PRESETS[btn.dataset.preset];
       if (pr) { bk.geometry.w = pr[0]; bk.geometry.h = pr[1]; }
@@ -922,13 +1012,16 @@ document.addEventListener('click', e => {
     case 'newBook': {
       const b = newBook('Book ' + (state.books.length + 1));
       state.books.push(b); state.activeId = b.id;
-      save(); closeNav(); renderAll(); return;
+      save(); closeNav(); renderAll();
+      startRename(b.id);            // ready to type its name straight away
+      return;
     }
     case 'delBook': {
       const id = btn.dataset.bid;
       if (state.books.length === 1) { alert('Keep at least one book.'); return; }
       if (!confirm('Delete this book permanently?')) return;
       state.books = state.books.filter(b => b.id !== id);
+      if (renamingId === id) renamingId = null;
       if (state.activeId === id) state.activeId = state.books[0].id;
       save(); renderAll(); return;
     }
@@ -971,6 +1064,14 @@ document.addEventListener('click', e => {
   if (act === 'addCustom' || act === 'addChapter' || act === 'addLine') scrollToEnd();
 });
 
+/* double-click a name to rename it */
+document.addEventListener('dblclick', e => {
+  const name = e.target.closest('#bookList .bname');
+  if (!name) return;
+  const li = name.closest('li');
+  if (li) startRename(li.dataset.bid);
+});
+
 /* bold / italic toggles — no re-render, keeps caret */
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-tgl]');
@@ -996,6 +1097,7 @@ $('#importJson').addEventListener('change', e => {
       const data = JSON.parse(r.result);
       if (!data || !Array.isArray(data.books) || !data.books.length) throw new Error('bad file');
       state = data;
+      renamingId = null;
       if (!state.books.some(b => b.id === state.activeId)) state.activeId = state.books[0].id;
       save(); closeNav(); renderAll();
     } catch (err) { alert('Could not read that backup: ' + err.message); }
