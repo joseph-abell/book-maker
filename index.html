@@ -235,24 +235,30 @@ button{cursor:pointer}
 .page{position:relative;overflow:hidden;background:#fff}
 .page-inner{position:absolute;overflow:visible}
 .custom{height:100%}
-.cline{white-space:pre-wrap;line-height:1.25;min-height:1em}
+.cline{white-space:pre-wrap;line-height:1.25;min-height:1em;
+  overflow-wrap:normal;word-break:normal;hyphens:none;-webkit-hyphens:none}
 .flow-text{color:#111;font-family:Georgia,serif;font-size:11pt;line-height:1.5;
-  --lh:1.5;--indent:8mm;--pspace:.62em;hyphens:auto}
+  --lh:1.5;--indent:8mm;--pspace:.62em;
+  hyphens:none;-webkit-hyphens:none;word-break:normal;overflow-wrap:normal;
+  text-justify:inter-word;line-break:auto}
 .flow-text>:first-child{margin-top:0}
-.flow-text p{margin:0 0 var(--pspace,.62em);text-align:justify}
+.flow-text p{margin:0 0 var(--pspace,.62em);text-align:justify;
+  hyphens:none;-webkit-hyphens:none;overflow-wrap:normal;word-break:normal}
 .flow-text h1,.flow-text h2,.flow-text h3,.flow-text h4{font-weight:700;line-height:1.16;margin:1.1em 0 .45em;text-align:left;hyphens:none;break-after:avoid}
 .flow-text h1{font-size:1.9em}.flow-text h2{font-size:1.45em}.flow-text h3{font-size:1.18em}.flow-text h4{font-size:1.02em}
 .flow-text ul,.flow-text ol{margin:0 0 .7em;padding-left:1.15em}
-.flow-text li{margin:0 0 .3em;text-align:left}
+.flow-text li{margin:0 0 .3em;text-align:left;hyphens:none;-webkit-hyphens:none;word-break:normal;overflow-wrap:normal}
 .flow-text blockquote{margin:.85em 0 .95em var(--indent);padding:0;border:0;font-size:.98em;color:#1a1a1a}
 .flow-text blockquote p{text-align:left}
 .flow-text hr{border:0;border-top:.5pt solid #9a9a9a;margin:1.3em 0}
 .flow-text pre{white-space:pre-wrap;font-size:.88em;line-height:1.35;background:#f4f4f1;padding:.6em .7em;margin:0 0 .8em;border-radius:2px;overflow-wrap:anywhere}
 .flow-text code{font-family:"Courier New",monospace;font-size:.92em}
 .flow-text :not(pre)>code{background:#f2f2ee;padding:0 .18em;border-radius:2px}
+.flow-text a,.flow-text :not(pre)>code{overflow-wrap:break-word;word-break:normal}
 .flow-text img{max-width:100%}
 .flow-text table{border-collapse:collapse;width:100%;margin:0 0 .8em;font-size:.92em}
-.flow-text th,.flow-text td{border:.5pt solid #bbb;padding:.25em .4em;text-align:left}
+.flow-text th,.flow-text td{border:.5pt solid #bbb;padding:.25em .4em;text-align:left;
+  hyphens:none;-webkit-hyphens:none;word-break:normal;overflow-wrap:normal}
 .flow-text .ch-title{font-size:2.1em;letter-spacing:-.012em;margin:0 0 .3em}
 .flow-text .ch-sub{font-style:italic;color:#555;margin:0 0 1.7em;font-size:1.05em}
 /* --- manual vertical rhythm: N blank body lines --- */
@@ -334,6 +340,10 @@ button{cursor:pointer}
               <label>Leading<input type="number" data-t="leading" min="1" max="2.5" step="0.05" inputmode="decimal"></label>
               <label>Indent (mm)<input type="number" data-t="indent" min="0" max="60" step="1" inputmode="numeric"></label>
               <label>Para space (em)<input type="number" data-t="pspace" min="0" max="4" step="0.05" inputmode="decimal"></label>
+              <label>Word breaks<select data-t="hyphen">
+                <option value="manual">Never split</option>
+                <option value="auto">Hyphenate</option>
+              </select></label>
             </div>
           </section>
 
@@ -396,7 +406,7 @@ function newBook(title = 'Untitled book') {
     id: uid(),
     title,
     geometry: { w: 148, h: 210, mt: 18, mr: 16, mb: 18, ml: 16 },   // A5 default
-    type: { font: 'Georgia, serif', size: 11, leading: 1.5, indent: 8, pspace: 0.62 },
+    type: { font: 'Georgia, serif', size: 11, leading: 1.5, indent: 8, pspace: 0.62, hyphen: 'manual' },
     numbering: { start: 1, mode: 'all' },
     pages: []
   };
@@ -419,19 +429,22 @@ const PRESETS = {
   digest: [139.7, 215.9]
 };
 
+function migrate(b) {
+  b.pages = b.pages || [];
+  if (!b.geometry) b.geometry = { w: 148, h: 210, mt: 18, mr: 16, mb: 18, ml: 16 };
+  if (!b.type) b.type = {};
+  if (b.type.pspace === undefined) b.type.pspace = 0.62;
+  if (b.type.hyphen === undefined) b.type.hyphen = 'manual';   // never split words by default
+  if (!b.numbering) b.numbering = { start: 1, mode: 'all' };
+  return b;
+}
+
 let state = loadState();
 function loadState() {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (raw && Array.isArray(raw.books) && raw.books.length) {
-      raw.books.forEach(b => {
-        b.pages = b.pages || [];
-        b.books = b.books; // no-op guard
-        if (!b.geometry) b.geometry = { w: 148, h: 210, mt: 18, mr: 16, mb: 18, ml: 16 };
-        if (!b.type) b.type = {};
-        if (b.type.pspace === undefined) b.type.pspace = 0.62;
-        if (!b.numbering) b.numbering = { start: 1, mode: 'all' };
-      });
+      raw.books.forEach(migrate);
       if (!raw.books.some(b => b.id === raw.activeId)) raw.activeId = raw.books[0].id;
       return raw;
     }
@@ -531,6 +544,7 @@ function lineEl(ln, ty) {
 const ATOMIC = new Set(['H1','H2','H3','H4','H5','H6','PRE','TABLE','THEAD','TBODY','TR','HR','IMG','FIGURE','VIDEO','IFRAME']);
 const isGapEl = el => !!(el.classList && el.classList.contains('gap'));
 const isAtomic = el => ATOMIC.has(el.tagName) || isGapEl(el);
+const WS = /[\s\u00a0\u200b]/;
 
 function lineHeightPx(el) {
   const cs = getComputedStyle(el);
@@ -552,7 +566,7 @@ function trimStart(node) {
   }
 }
 
-/* splits the inline content of a block at the last character that fits above limitY */
+/* splits the inline content of a block below limitY — always at a word boundary */
 function splitNode(el, limitY) {
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   const nodes = [];
@@ -573,22 +587,27 @@ function splitNode(el, limitY) {
   const rr = document.createRange();
   const bottomAt = i => {
     const p = at(i);
+    if (!p.node || p.off >= p.node.nodeValue.length) return -1e9;
     rr.setStart(p.node, p.off);
-    rr.setEnd(p.node, Math.min(p.node.nodeValue.length, p.off + 1));
-    const rect = rr.getBoundingClientRect();
-    return rect ? rect.bottom : -1e9;
+    rr.setEnd(p.node, p.off + 1);
+    const r = rr.getBoundingClientRect();
+    return r && r.height ? r.bottom : -1e9;
   };
 
+  /* last character index whose glyph still fits above limitY */
   let lo = 0, hi = total - 1, best = -1;
   while (lo <= hi) {
     const mid = (lo + hi) >> 1;
     if (bottomAt(mid) <= limitY) { best = mid; lo = mid + 1; } else hi = mid - 1;
   }
   if (best < 0) return null;
-  while (best > 0 && !/\s/.test(flat[best]) && !/\s/.test(flat[best - 1])) best--;
-  if (best <= 0) return null;
 
-  const p = at(best);
+  /* never cut inside a word: keep [0, cut) where cut is a word start */
+  let cut = best + 1;
+  while (cut > 0 && !WS.test(flat[cut - 1])) cut--;
+  if (cut <= 0) return null;
+
+  const p = at(cut);
   const range = document.createRange();
   range.setStart(p.node, p.off);
   range.setEnd(el, el.childNodes.length);
@@ -677,10 +696,13 @@ function buildPages(bk, mount) {
 
   /* every flow page gets the chapter's typography — including continuation pages */
   function styleFlow(inner) {
+    const hy = ty.hyphen === 'auto' ? 'auto' : 'manual';   // 'manual' = no automatic word splitting
     inner.classList.add('flow-text');
     inner.style.fontFamily = ty.font || 'Georgia, serif';
     inner.style.fontSize = num(ty.size, 11) + 'pt';
     inner.style.lineHeight = String(num(ty.leading, 1.5));
+    inner.style.hyphens = hy;
+    inner.style.webkitHyphens = hy;
     inner.style.setProperty('--lh', String(num(ty.leading, 1.5)));
     inner.style.setProperty('--indent', num(ty.indent, 8) + 'mm');
     inner.style.setProperty('--pspace', num(ty.pspace, 0.62) + 'em');
@@ -1031,7 +1053,7 @@ function chapterCard(p, i) {
         <button class="mini" data-act="insGap" title="Insert a gap at the caret">+ Insert gap</button>
         <span class="tagname">or type <code>[[gap:2]]</code> on its own line</span>
       </div>
-      <div class="hint">A gap adds N blank body lines at that spot (on top of the normal paragraph space) and snaps to the leading, so it holds when you change font or size. Long paragraphs still flow across pages and keep their styling.</div>
+      <div class="hint">A gap adds N blank body lines at that spot (on top of the normal paragraph space) and snaps to the leading, so it holds when you change font or size. Long paragraphs still flow across pages, keep their styling, and never break inside a word.</div>
     </div>
   </article>`;
 }
@@ -1279,13 +1301,7 @@ $('#importJson').addEventListener('change', e => {
       if (!data || !Array.isArray(data.books) || !data.books.length) throw new Error('bad file');
       state = data;
       renamingId = null;
-      state.books.forEach(b => {
-        b.pages = b.pages || [];
-        if (!b.geometry) b.geometry = { w: 148, h: 210, mt: 18, mr: 16, mb: 18, ml: 16 };
-        if (!b.type) b.type = {};
-        if (b.type.pspace === undefined) b.type.pspace = 0.62;
-        if (!b.numbering) b.numbering = { start: 1, mode: 'all' };
-      });
+      state.books.forEach(migrate);
       if (!state.books.some(b => b.id === state.activeId)) state.activeId = state.books[0].id;
       save(); closeNav(); renderAll();
     } catch (err) { alert('Could not read that backup: ' + err.message); }
