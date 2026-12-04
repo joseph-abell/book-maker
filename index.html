@@ -241,6 +241,12 @@ button{cursor:pointer}
 .flow-text th,.flow-text td{border:.5pt solid #bbb;padding:.25em .4em;text-align:left}
 .flow-text .ch-title{font-size:2.1em;letter-spacing:-.012em;margin:0 0 .3em}
 .flow-text .ch-sub{font-style:italic;color:#555;margin:0 0 1.7em;font-size:1.05em}
+/* --- mid-block page breaks: identical styles on both sides of the break --- */
+.flow-text .brk{margin-bottom:0;text-align-last:left}
+.flow-text .cont{margin-top:0}
+.flow-text li.cont-item{list-style:none}
+.flow-text li.cont-item::before{content:none}
+.flow-text ul.cont,.flow-text ol.cont{margin-top:0}
 .pnum{position:absolute;left:0;right:0;text-align:center;font-size:9pt;color:#3a3a3a}
 </style>
 </head>
@@ -469,7 +475,31 @@ function lineEl(ln, ty) {
   return d;
 }
 
-/* splits a block at the last character whose line bottom fits above limitY */
+/* blocks that must never be cut in half */
+const ATOMIC = new Set(['H1','H2','H3','H4','H5','H6','PRE','TABLE','THEAD','TBODY','TR','HR','IMG','FIGURE','VIDEO','IFRAME']);
+const isAtomic = el => ATOMIC.has(el.tagName);
+
+function lineHeightPx(el) {
+  const cs = getComputedStyle(el);
+  const lh = parseFloat(cs.lineHeight);
+  if (Number.isFinite(lh) && lh > 0) return lh;
+  return (parseFloat(cs.fontSize) || 16) * 1.45;
+}
+
+/* copy of a node with the first text run's leading whitespace stripped */
+function trimStart(node) {
+  const w = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+  while (w.nextNode()) {
+    const n = w.currentNode;
+    const v = n.nodeValue || '';
+    if (!v) continue;
+    const t = v.replace(/^[ \t\n\r\u00a0]+/, '');
+    n.nodeValue = t;
+    if (t) return;
+  }
+}
+
+/* splits the inline content of a block at the last character that fits above limitY */
 function splitNode(el, limitY) {
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   const nodes = [];
@@ -515,28 +545,71 @@ function splitNode(el, limitY) {
 function splitList(list, limitY) {
   const lis = Array.from(list.children);
   if (!lis.length) return null;
-  const makeTail = (fromLi, frag) => {
-    const tail = list.cloneNode(false);
-    if (fromLi) {
-      const newLi = fromLi.cloneNode(false);
-      newLi.appendChild(frag);
-      tail.appendChild(newLi);
-    }
-    lis.slice(lis.indexOf(fromLi) + 1).forEach(n => tail.appendChild(n));
-    return tail;
+  const tail = list.cloneNode(false);
+
+  const carried = li => {
+    const frag = splitNode(li, limitY);
+    if (!frag) return null;
+    trimStart(frag);
+    if (!frag.textContent.trim()) return null;
+    const c = li.cloneNode(false);
+    c.classList.add('cont-item');          // continuation keeps the text style, drops the marker
+    c.appendChild(frag);
+    return c;
   };
+
   if (lis.length === 1) {
-    const frag = splitNode(lis[0], limitY);
-    return frag ? makeTail(lis[0], frag) : null;
+    const c = carried(lis[0]);
+    if (!c) return null;
+    tail.appendChild(c);
+    return tail;
   }
-  let i = lis.findIndex(li => li.getBoundingClientRect().bottom > limitY);
+  const i = lis.findIndex(li => li.getBoundingClientRect().bottom > limitY);
   if (i < 0) return null;
   if (i === 0) {
-    const frag = splitNode(lis[0], limitY);
-    return frag ? makeTail(lis[0], frag) : null;
+    const c = carried(lis[0]);
+    if (!c) return null;
+    tail.appendChild(c);
+    lis.slice(1).forEach(n => tail.appendChild(n));
+    return tail;
   }
-  const tail = list.cloneNode(false);
   lis.slice(i).forEach(n => tail.appendChild(n));
+  return tail;
+}
+
+/* returns a detached clone of the part of el that falls below limitY */
+function splitBlock(el, limitY) {
+  const tag = el.tagName;
+
+  if (tag === 'UL' || tag === 'OL') return splitList(el, limitY);
+
+  if (tag === 'BLOCKQUOTE' || tag === 'FIGURE') {
+    const kids = Array.from(el.children);
+    if (!kids.length) return null;
+    const i = kids.findIndex(k => k.getBoundingClientRect().bottom > limitY);
+    if (i < 0) return null;
+    if (i > 0) {
+      const tail = el.cloneNode(false);
+      kids.slice(i).forEach(k => tail.appendChild(k));
+      return tail;
+    }
+    const inner = splitBlock(kids[0], limitY);
+    if (!inner) return null;
+    const tail = el.cloneNode(false);
+    tail.appendChild(inner);
+    kids.slice(1).forEach(k => tail.appendChild(k));
+    return tail;
+  }
+
+  if (isAtomic(el)) return null;
+
+  const frag = splitNode(el, limitY);
+  if (!frag) return null;
+  trimStart(frag);
+  if (!frag.textContent.trim()) return null;
+
+  const tail = el.cloneNode(false);   // same tag, classes, inline styles as the original
+  tail.appendChild(frag);
   return tail;
 }
 
@@ -545,9 +618,18 @@ function buildPages(bk, mount) {
   mount.innerHTML = '';
   const g = bk.geometry, ty = bk.type;
   const out = [];
-  const ctx = { inner: null, dirty: false, src: null };
+  const ctx = { inner: null, src: null, fresh: true, pages: 0 };
   const contentW = () => Math.max(15, num(g.w, 148) - num(g.ml, 16) - num(g.mr, 16));
   const contentH = () => Math.max(15, num(g.h, 210) - num(g.mt, 18) - num(g.mb, 18));
+
+  /* every flow page gets the chapter's typography — including continuation pages */
+  function styleFlow(inner) {
+    inner.classList.add('flow-text');
+    inner.style.fontFamily = ty.font || 'Georgia, serif';
+    inner.style.fontSize = num(ty.size, 11) + 'pt';
+    inner.style.lineHeight = String(num(ty.leading, 1.5));
+    inner.style.setProperty('--indent', num(ty.indent, 8) + 'mm');
+  }
 
   function makePage(src) {
     const page = document.createElement('div');
@@ -565,48 +647,60 @@ function buildPages(bk, mount) {
     page.appendChild(inner);
     mount.appendChild(page);
 
+    if (src.kind !== 'custom') styleFlow(inner);
+
     const rec = { el: page, inner, src, show: src.kind === 'custom' ? src.number !== false : true };
     out.push(rec);
-    ctx.inner = inner; ctx.dirty = false; ctx.src = src;
+    ctx.inner = inner; ctx.src = src; ctx.fresh = true; ctx.pages++;
     return rec;
   }
 
   function placeFlow(block, depth) {
     depth = depth || 0;
-    if (depth > 80) { ctx.inner.appendChild(block); return; }
+    if (depth > 400 || ctx.pages > 4000) { ctx.inner.appendChild(block); ctx.fresh = false; return; }
 
-    ctx.inner.appendChild(block);
     const ir = ctx.inner.getBoundingClientRect();
+    ctx.inner.appendChild(block);
     const br = block.getBoundingClientRect();
 
-    if (br.bottom <= ir.bottom + 0.5) { ctx.dirty = true; return; }   // fits
+    if (br.bottom <= ir.bottom + 0.5) { ctx.fresh = false; return; }   // fits whole
 
-    if (br.height + 2 <= ir.height && ctx.dirty) {                     // would fit on a fresh page
-      block.remove(); makePage(ctx.src); return placeFlow(block, depth + 1);
+    const lh = lineHeightPx(block) || 16;
+    const canSplit = !isAtomic(block) && br.height > lh * 2.2;
+
+    /* atomic, or too short to be worth splitting: move it down intact */
+    if (!canSplit) {
+      block.remove();
+      if (ctx.fresh) { ctx.inner.appendChild(block); ctx.fresh = false; return; }
+      makePage(ctx.src);
+      return placeFlow(block, depth + 1);
     }
 
-    const beforeLen = (block.textContent || '').length;
-    let tail = null;
-    if (/^(UL|OL)$/i.test(block.tagName)) {
-      tail = splitList(block, ir.bottom);
-    } else {
-      const frag = splitNode(block, ir.bottom);
-      if (frag) { tail = block.cloneNode(false); tail.appendChild(frag); }
-    }
-    if (tail && beforeLen && (tail.textContent || '').length >= beforeLen) tail = null;
+    const minKeep  = lh * 2;   // at least two lines stay on this page
+    const minCarry = lh * 2;   // at least two lines carry over (no widow)
+    const limit = Math.min(ir.bottom, br.bottom - minCarry);
+    const room = limit - br.top;
+    const need = ctx.fresh ? Math.min(minKeep, lh * 1.2) : minKeep;
 
-    if (!tail) {
-      if (!ctx.dirty) { ctx.dirty = true; return; }
-      block.remove(); makePage(ctx.src); return placeFlow(block, depth + 1);
+    let tail = room >= need ? splitBlock(block, limit) : null;
+    if (tail && tail.textContent.length >= block.textContent.length) tail = null;   // no progress guard
+
+    if (tail) {
+      block.classList.add('brk');
+      tail.classList.add('cont');
+      ctx.fresh = false;
+      makePage(ctx.src);
+      return placeFlow(tail, depth + 1);
     }
-    ctx.dirty = true;
+
+    block.remove();
+    if (ctx.fresh) { ctx.inner.appendChild(block); ctx.fresh = false; return; }   // taller than a page
     makePage(ctx.src);
-    return placeFlow(tail, depth + 1);
+    return placeFlow(block, depth + 1);
   }
 
   (bk.pages || []).forEach(src => {
-    makePage(src);
-    const rec = out[out.length - 1];
+    const rec = makePage(src);
 
     if (src.kind === 'custom') {
       const wrap = document.createElement('div');
@@ -618,26 +712,18 @@ function buildPages(bk, mount) {
         : src.valign === 'bottom' ? 'flex-end' : 'flex-start';
       (src.lines || []).forEach(ln => wrap.appendChild(lineEl(ln, ty)));
       rec.inner.appendChild(wrap);
-      ctx.dirty = true;
+      ctx.fresh = false;
       return;
     }
-
-    const inner = rec.inner;
-    inner.classList.add('flow-text');
-    inner.style.fontFamily = ty.font || 'Georgia, serif';
-    inner.style.fontSize = num(ty.size, 11) + 'pt';
-    inner.style.lineHeight = String(num(ty.leading, 1.5));
-    inner.style.setProperty('--indent', num(ty.indent, 8) + 'mm');
 
     let html = '';
     if ((src.title || '').trim()) html += '<h1 class="ch-title">' + esc(src.title) + '</h1>';
     if ((src.subtitle || '').trim()) html += '<p class="ch-sub">' + esc(src.subtitle) + '</p>';
     html += mdToHTML(src.md || '');
 
-    inner.innerHTML = html;
-    const blocks = Array.from(inner.children);
-    inner.innerHTML = '';
-    ctx.dirty = false;
+    const box = document.createElement('div');
+    box.innerHTML = html;
+    const blocks = Array.from(box.children);   // detached, still styled by .flow-text in the page
     blocks.forEach(b => placeFlow(b, 0));
   });
 
@@ -674,7 +760,7 @@ function renderPreview() {
 
   const k = pxPerMm();
   let avail = host.clientWidth - (window.innerWidth <= 1180 ? 24 : 32);
-  if (avail < 120) avail = Math.min(window.innerWidth, 480) - 40;   // panel not measured yet
+  if (avail < 120) avail = Math.min(window.innerWidth, 480) - 40;
   const wpx = Math.max(10, num(bk.geometry.w, 148)) * k;
   const scale = Math.min(1, avail / wpx);
 
@@ -739,7 +825,7 @@ function exportPDF() {
 
 /* ============================ chrome (tabs / drawers) ============================ */
 let activeTab = 'content';
-let renamingId = null;        // book id whose name is being edited inline
+let renamingId = null;
 
 function setTab(name) {
   activeTab = name;
@@ -880,7 +966,7 @@ function chapterCard(p, i) {
       <input class="t1" data-f="title" value="${esc(p.title)}" placeholder="Chapter title (optional)">
       <input class="t2" data-f="subtitle" value="${esc(p.subtitle)}" placeholder="Subtitle (optional)">
       <textarea data-f="md" spellcheck="false" placeholder="Paste a chapter's worth of Markdown here…">${esc(p.md)}</textarea>
-      <div class="hint">Indent a letter or poem with <code>&gt;</code> at the start of the block. Page numbers always show on chapters.</div>
+      <div class="hint">Long paragraphs flow across pages and keep their styling. Indent a letter or poem with <code>&gt;</code> at the start of the block.</div>
     </div>
   </article>`;
 }
