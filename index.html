@@ -544,6 +544,8 @@ function lineEl(ln, ty) {
 const ATOMIC = new Set(['H1','H2','H3','H4','H5','H6','PRE','TABLE','THEAD','TBODY','TR','HR','IMG','FIGURE','VIDEO','IFRAME']);
 const isGapEl = el => !!(el.classList && el.classList.contains('gap'));
 const isAtomic = el => ATOMIC.has(el.tagName) || isGapEl(el);
+
+/* whitespace test used both for word boundaries and trimming */
 const WS = /[\s\u00a0\u200b]/;
 
 function lineHeightPx(el) {
@@ -566,52 +568,66 @@ function trimStart(node) {
   }
 }
 
-/* splits the inline content of a block below limitY — always at a word boundary */
-function splitNode(el, limitY) {
-  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+/* flatten a block's text so cuts can be expressed as a single index */
+function textIndex(el) {
+  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   const nodes = [];
   let total = 0, flat = '';
-  while (walker.nextNode()) {
-    const n = walker.currentNode, v = n.nodeValue || '';
+  while (w.nextNode()) {
+    const n = w.currentNode, v = n.nodeValue || '';
     if (!v) continue;
     nodes.push({ n, s: total, e: total + v.length });
     total += v.length; flat += v;
   }
+  return { nodes, flat, total };
+}
+
+/* flat index -> {node, offset} */
+function posAt(nodes, i) {
+  for (const it of nodes) if (i < it.e) return { node: it.n, off: i - it.s };
+  const last = nodes[nodes.length - 1];
+  return last ? { node: last.n, off: last.n.nodeValue.length } : null;
+}
+
+/* bottom of the text [0, cut). Measured as ONE cumulative range, so it grows
+   monotonically with the index — that is what makes the search below sound.
+   Zero-size rects (spaces at a wrap, zero-width glyphs) are ignored. */
+function bottomBefore(el, pos) {
+  if (!pos) return null;
+  const r = document.createRange();
+  try { r.setStart(el, 0); r.setEnd(pos.node, pos.off); } catch (e) { return null; }
+  const rects = r.getClientRects();
+  let b = -1e9;
+  for (const q of rects) if (q.height > 0.5 || q.width > 0.5) b = Math.max(b, q.bottom);
+  return b === -1e9 ? null : b;
+}
+
+/* find the last WORD boundary whose preceding text still fits above limitY.
+   Returns { frag, cut } — frag is the part that belongs on the next page. */
+function splitNode(el, limitY) {
+  const { nodes, flat, total } = textIndex(el);
   if (!total) return null;
 
-  const at = i => {
-    for (const it of nodes) if (i < it.e) return { node: it.n, off: i - it.s };
-    const last = nodes[nodes.length - 1];
-    return { node: last.n, off: last.n.nodeValue.length };
-  };
-  const rr = document.createRange();
-  const bottomAt = i => {
-    const p = at(i);
-    if (!p.node || p.off >= p.node.nodeValue.length) return -1e9;
-    rr.setStart(p.node, p.off);
-    rr.setEnd(p.node, p.off + 1);
-    const r = rr.getBoundingClientRect();
-    return r && r.height ? r.bottom : -1e9;
-  };
+  const bounds = [];                                   // word starts only
+  for (let i = 1; i < total; i++) {
+    if (WS.test(flat[i - 1]) && !WS.test(flat[i])) bounds.push(i);
+  }
+  if (!bounds.length) return null;
 
-  /* last character index whose glyph still fits above limitY */
-  let lo = 0, hi = total - 1, best = -1;
+  let lo = 0, hi = bounds.length - 1, best = -1;
   while (lo <= hi) {
     const mid = (lo + hi) >> 1;
-    if (bottomAt(mid) <= limitY) { best = mid; lo = mid + 1; } else hi = mid - 1;
+    const b = bottomBefore(el, posAt(nodes, bounds[mid]));
+    if (b != null && b <= limitY) { best = mid; lo = mid + 1; } else hi = mid - 1;
   }
   if (best < 0) return null;
 
-  /* never cut inside a word: keep [0, cut) where cut is a word start */
-  let cut = best + 1;
-  while (cut > 0 && !WS.test(flat[cut - 1])) cut--;
-  if (cut <= 0) return null;
-
-  const p = at(cut);
+  const cut = bounds[best];
+  const p = posAt(nodes, cut);
   const range = document.createRange();
   range.setStart(p.node, p.off);
   range.setEnd(el, el.childNodes.length);
-  return range.extractContents();
+  return { frag: range.extractContents(), cut };
 }
 
 function splitList(list, limitY) {
@@ -620,13 +636,13 @@ function splitList(list, limitY) {
   const tail = list.cloneNode(false);
 
   const carried = li => {
-    const frag = splitNode(li, limitY);
-    if (!frag) return null;
-    trimStart(frag);
-    if (!frag.textContent.trim()) return null;
+    const res = splitNode(li, limitY);
+    if (!res) return null;
+    trimStart(res.frag);
+    if (!res.frag.textContent.trim()) { li.appendChild(res.frag); return null; }   // re-join, no loss
     const c = li.cloneNode(false);
-    c.classList.add('cont-item');          // continuation keeps the text style, drops the marker
-    c.appendChild(frag);
+    c.classList.add('cont-item');          // keeps text style, drops the marker
+    c.appendChild(res.frag);
     return c;
   };
 
@@ -634,7 +650,7 @@ function splitList(list, limitY) {
     const c = carried(lis[0]);
     if (!c) return null;
     tail.appendChild(c);
-    return tail;
+    return { tail, frag: null };
   }
   const i = lis.findIndex(li => li.getBoundingClientRect().bottom > limitY);
   if (i < 0) return null;
@@ -643,17 +659,17 @@ function splitList(list, limitY) {
     if (!c) return null;
     tail.appendChild(c);
     lis.slice(1).forEach(n => tail.appendChild(n));
-    return tail;
+    return { tail, frag: null };
   }
   lis.slice(i).forEach(n => tail.appendChild(n));
-  return tail;
+  return { tail, frag: null };
 }
 
-/* returns a detached clone of the part of el that falls below limitY */
+/* returns { tail, frag } — frag is the moved content (so a retry can re-join it) */
 function splitBlock(el, limitY) {
   const tag = el.tagName;
 
-  if (tag === 'UL' || tag === 'OL') return splitList(el, limitY);
+  if (tag === 'UL' || tag === 'OL') return splitList(list, limitY) && splitList(el, limitY);
 
   if (tag === 'BLOCKQUOTE' || tag === 'FIGURE') {
     const kids = Array.from(el.children);
@@ -663,26 +679,26 @@ function splitBlock(el, limitY) {
     if (i > 0) {
       const tail = el.cloneNode(false);
       kids.slice(i).forEach(k => tail.appendChild(k));
-      return tail;
+      return { tail, frag: null };
     }
     const inner = splitBlock(kids[0], limitY);
     if (!inner) return null;
     const tail = el.cloneNode(false);
-    tail.appendChild(inner);
+    tail.appendChild(inner.tail);
     kids.slice(1).forEach(k => tail.appendChild(k));
-    return tail;
+    return { tail, frag: inner.frag };
   }
 
   if (isAtomic(el)) return null;
 
-  const frag = splitNode(el, limitY);
-  if (!frag) return null;
-  trimStart(frag);
-  if (!frag.textContent.trim()) return null;
+  const res = splitNode(el, limitY);
+  if (!res) return null;
+  trimStart(res.frag);
+  if (!res.frag.textContent.trim()) { el.appendChild(res.frag); return null; }   // puts it back
 
-  const tail = el.cloneNode(false);   // same tag, classes, inline styles as the original
-  tail.appendChild(frag);
-  return tail;
+  const tail = el.cloneNode(false);   // same tag, classes and inline styles as the original
+  tail.appendChild(res.frag);
+  return { tail, frag: res.frag };
 }
 
 function buildPages(bk, mount) {
@@ -758,19 +774,29 @@ function buildPages(bk, mount) {
 
     const minKeep  = lh * 2;   // at least two lines stay on this page
     const minCarry = lh * 2;   // at least two lines carry over (no widow)
-    const limit = Math.min(ir.bottom, br.bottom - minCarry);
-    const room = limit - br.top;
     const need = ctx.fresh ? Math.min(minKeep, lh * 1.2) : minKeep;
 
-    let tail = room >= need ? splitBlock(block, limit) : null;
-    if (tail && tail.textContent.length >= block.textContent.length) tail = null;   // no progress guard
+    let limit = Math.min(ir.bottom, br.bottom - minCarry);
+    let res = (limit - br.top >= need) ? splitBlock(block, limit) : null;
 
-    if (tail) {
+    /* verify the kept part really ends inside the page box; tighten if not */
+    for (let guard = 0; res && guard < 3; guard++) {
+      if (block.getBoundingClientRect().bottom <= ir.bottom + 0.5) break;
+      if (!res.frag || !res.frag.parentNode) break;    // shape we can't re-join safely
+      block.appendChild(res.frag);                     // put the text back, at the end
+      limit = ir.bottom - lh * (guard + 1);
+      res = (limit - br.top >= need) ? splitBlock(block, limit) : null;
+    }
+
+    /* no-progress guard */
+    if (res && res.tail.textContent.length >= block.textContent.length) res = null;
+
+    if (res) {
       block.classList.add('brk');
-      tail.classList.add('cont');
+      res.tail.classList.add('cont');
       ctx.fresh = false;
       makePage(ctx.src);
-      return placeFlow(tail, depth + 1);
+      return placeFlow(res.tail, depth + 1);
     }
 
     block.remove();
