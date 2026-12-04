@@ -2,101 +2,209 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#191d1c">
 <title>Bookpress — Markdown → PDF</title>
 
 <!-- ============ APP CHROME ============ -->
 <style>
-:root{--bg:#efece6;--panel:#fff;--ink:#1b1a17;--muted:#6f6759;--line:#e3ded3;--accent:#2f6f5e;--accent2:#245246;--dark:#191d1c}
+:root{--bg:#efece6;--panel:#fff;--ink:#1b1a17;--muted:#6f6759;--line:#e3ded3;
+      --accent:#2f6f5e;--accent2:#245246;--dark:#191d1c;--chrome:#f8f6f1}
 *{box-sizing:border-box}
 html,body{height:100%}
-body{margin:0;font:13.5px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg);overflow:hidden}
+body{margin:0;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+     color:var(--ink);background:var(--bg);overflow:hidden;overscroll-behavior:none;
+     -webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
-.app{display:grid;grid-template-columns:248px minmax(360px,1fr) minmax(300px,.82fr);height:100vh}
+.app{display:grid;grid-template-columns:250px minmax(0,1fr) 402px;height:100vh;height:100dvh}
 
-/* sidebar */
-.sidebar{background:var(--dark);color:#e9e6df;display:flex;flex-direction:column;min-height:0}
+/* ---------- sidebar ---------- */
+.sidebar{background:var(--dark);color:#e9e6df;display:flex;flex-direction:column;min-height:0;z-index:80}
 .brand{padding:16px 16px 12px;font-weight:700;letter-spacing:.14em;font-size:11px;text-transform:uppercase;color:#9fb3ab}
-.sidebar .new{margin:0 12px 10px;padding:8px;border-radius:8px;border:0;background:#2f6f5e;color:#fff;font-weight:600}
+.sidebar .new{margin:0 12px 10px;padding:11px;border-radius:9px;border:0;background:var(--accent);color:#fff;font-weight:600;font-size:13px}
 .sidebar .new:hover{background:#3a856f}
-#bookList{list-style:none;margin:0;padding:0 8px;overflow:auto;flex:1}
-#bookList li{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;cursor:pointer;color:#cfd3cc}
+#bookList{list-style:none;margin:0;padding:0 8px;overflow:auto;flex:1;-webkit-overflow-scrolling:touch}
+#bookList li{display:flex;align-items:center;gap:8px;padding:11px 10px;border-radius:9px;cursor:pointer;color:#cfd3cc}
 #bookList li:hover{background:#242a29}
 #bookList li.on{background:#2c3a37;color:#fff}
 #bookList .bname{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #bookList .bmeta{font-size:10px;opacity:.55}
-#bookList .bdel{border:0;background:transparent;color:#8b918c;font-size:14px;padding:0 2px;line-height:1}
+#bookList .bdel{border:0;background:transparent;color:#8b918c;font-size:16px;padding:4px 6px;line-height:1}
 #bookList .bdel:hover{color:#ff8d7a}
-.sidebar-foot{padding:10px 12px;border-top:1px solid #2a3030;display:flex;gap:8px}
-.sidebar-foot button,.sidebar-foot .filebtn{flex:1;text-align:center;padding:7px;border-radius:7px;border:1px solid #39403f;background:#202625;color:#cfd3cc;font-size:12px;cursor:pointer}
+.sidebar-foot{padding:10px 12px;padding-bottom:max(10px,env(safe-area-inset-bottom));
+              border-top:1px solid #2a3030;display:flex;gap:8px}
+.sidebar-foot button,.sidebar-foot .filebtn{flex:1;text-align:center;padding:10px 6px;border-radius:8px;
+  border:1px solid #39403f;background:#202625;color:#cfd3cc;font-size:12px;cursor:pointer}
 .sidebar-foot button:hover,.sidebar-foot .filebtn:hover{background:#2a3231}
 
-/* main */
-.main{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--bg)}
-.toolbar{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);background:#f8f6f1}
-.titleInput{flex:1;min-width:0;border:1px solid transparent;background:transparent;font-size:16px;font-weight:650;padding:6px 8px;border-radius:7px}
+/* ---------- main ---------- */
+.main{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--bg);position:relative}
+.toolbar{display:flex;align-items:center;gap:8px;padding:10px 12px;
+         padding-top:max(10px,calc(6px + env(safe-area-inset-top)));
+         border-bottom:1px solid var(--line);background:var(--chrome);flex:none}
+.hamburger{display:none;width:38px;height:38px;flex:none;border-radius:9px;border:1px solid var(--line);
+           background:#fff;color:#4d4639;font-size:15px;place-items:center;padding:0}
+.titleInput{flex:1;min-width:0;border:1px solid transparent;background:transparent;font-size:16px;
+            font-weight:650;padding:8px;border-radius:8px}
 .titleInput:hover{border-color:var(--line)}
 .titleInput:focus{outline:none;border-color:var(--accent);background:#fff}
-.btn{border:1px solid var(--line);background:#fff;padding:7px 11px;border-radius:8px;font-size:12.5px}
+.btn{border:1px solid var(--line);background:#fff;padding:8px 12px;border-radius:9px;font-size:12.5px;white-space:nowrap}
 .btn:hover{background:#f2efe8}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
 .btn.primary:hover{background:var(--accent2)}
-.settings{padding:10px 16px;border-bottom:1px solid var(--line);background:#fbfaf7;display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px 10px}
-.settings label{display:flex;flex-direction:column;gap:3px;font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
-.settings input,.settings select{border:1px solid var(--line);border-radius:6px;padding:5px 6px;background:#fff;font-size:12.5px;text-transform:none;letter-spacing:0;color:var(--ink)}
-.settings input:focus,.settings select:focus{outline:none;border-color:var(--accent)}
-.pages{overflow:auto;padding:14px 16px 60px;flex:1;min-height:0}
+.lbl-sm{display:none}
 
-/* cards */
-.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;margin:0 0 12px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.03)}
-.card-head{display:flex;align-items:center;gap:8px;padding:7px 10px;background:#fbfaf7;border-bottom:1px solid #efece4}
-.badge{font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;font-weight:700;padding:3px 7px;border-radius:5px;background:#ece6d8;color:#6b5f47}
+.tabbar{display:flex;align-items:stretch;gap:2px;padding:0 8px;background:var(--chrome);
+        border-bottom:1px solid var(--line);flex:none}
+.tab{padding:11px 15px;border:0;background:transparent;font-size:13px;font-weight:600;color:#857c6c;
+     border-bottom:2px solid transparent;margin-bottom:-1px}
+.tab.on{color:var(--accent2);border-bottom-color:var(--accent)}
+.pvbtn{display:none;align-self:center;margin-left:auto;height:30px;padding:0 12px;border:1px solid var(--line);
+       border-radius:999px;background:#fff;font-size:12px;font-weight:600;color:var(--accent2)}
+.pvbtn:hover{background:#eef3f0}
+
+.panes{position:relative;flex:1;min-height:0}
+.pane{position:absolute;inset:0;overflow:auto;display:none;padding:14px 16px 90px;
+      -webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.pane.on{display:block}
+
+/* ---------- content pane ---------- */
+.content-actions{position:sticky;top:0;z-index:6;display:flex;gap:8px;
+                 margin:-14px -16px 10px;padding:14px 16px 10px;background:var(--bg)}
+.content-actions .btn{flex:1;padding:11px 8px;font-size:13px}
+.pages{display:flex;flex-direction:column}
+
+/* ---------- design pane ---------- */
+.design{max-width:760px}
+.group{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:13px 14px 15px;margin:0 0 14px}
+.group h3{margin:0 0 11px;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 13px}
+.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:0 13px;height:32px;
+      font-size:12px;color:#4d4639}
+.chip:hover{background:#f2efe8;border-color:#c9c2b2}
+.settings{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px}
+.settings label{display:flex;flex-direction:column;gap:4px;font-size:10.5px;line-height:1.3;
+  text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.settings input,.settings select{border:1px solid var(--line);border-radius:8px;padding:8px;background:#fff;
+  font-size:13px;min-height:36px;text-transform:none;letter-spacing:0;color:var(--ink)}
+.settings input:focus,.settings select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(47,111,94,.1)}
+
+/* ---------- cards ---------- */
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin:0 0 12px;
+      overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.03)}
+.card-head{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#fbfaf7;border-bottom:1px solid #efece4}
+.badge{font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;font-weight:700;padding:3px 7px;
+       border-radius:5px;background:#ece6d8;color:#6b5f47;white-space:nowrap}
 .badge.chap{background:#dde9e4;color:#2b5949}
 .idx{font-size:11px;color:var(--muted)}
 .grow{flex:1}
-.iconbtn{border:1px solid var(--line);background:#fff;width:24px;height:24px;border-radius:6px;font-size:11px;line-height:1;color:#6a6355;display:grid;place-items:center}
+.iconbtn{border:1px solid var(--line);background:#fff;width:28px;height:28px;border-radius:7px;font-size:12px;
+         line-height:1;color:#6a6355;display:grid;place-items:center;padding:0}
 .iconbtn:hover{background:#f0ede5;color:#000}
 .iconbtn.danger:hover{background:#ffece8;color:#b3352a;border-color:#f0c7bf}
 .card-body{padding:10px}
 .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .row+.row{margin-top:8px}
-.chk{display:flex;align-items:center;gap:6px;font-size:12.5px;color:#3d382f}
-.sel{font-size:12.5px;color:#3d382f;display:flex;align-items:center;gap:6px}
-.sel select{border:1px solid var(--line);border-radius:6px;padding:4px 6px;background:#fff}
-.mini{border:1px dashed #cdc6b6;background:#fff;border-radius:7px;padding:5px 10px;font-size:12px;color:#5d5647}
+.chk{display:flex;align-items:center;gap:7px;font-size:13px;color:#3d382f;min-height:32px}
+.chk input{width:17px;height:17px}
+.sel{font-size:13px;color:#3d382f;display:flex;align-items:center;gap:6px}
+.sel select{border:1px solid var(--line);border-radius:7px;padding:5px 7px;background:#fff;min-height:32px}
+.mini{border:1px dashed #cdc6b6;background:#fff;border-radius:8px;padding:6px 11px;font-size:12px;color:#5d5647;min-height:32px}
 .mini:hover{background:#f6f3ec;border-style:solid}
-.card-body input[type=text],.card-body input:not([type]),.t1,.t2{width:100%;border:1px solid var(--line);border-radius:7px;padding:7px 9px;background:#fff}
+.t1,.t2{width:100%;border:1px solid var(--line);border-radius:8px;padding:9px;background:#fff}
 .t1{font-weight:650;font-size:14px}
 .t2{font-style:italic;color:#4a453c;margin-top:7px}
-.card-body textarea{width:100%;border:1px solid var(--line);border-radius:7px;padding:9px;margin-top:7px;background:#fff;font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:12.5px;line-height:1.55;min-height:190px;resize:vertical;field-sizing:content;max-height:62vh}
+.card-body textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:7px;
+  background:#fff;font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:12.5px;line-height:1.55;
+  min-height:200px;resize:vertical}
 .card-body input:focus,.card-body textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(47,111,94,.1)}
-.hint{font-size:11.5px;color:var(--muted);margin-top:6px}
+.hint{font-size:11.5px;color:var(--muted);margin-top:7px;line-height:1.45}
 .hint code{background:#f1eee6;padding:1px 4px;border-radius:4px}
 
-/* lines editor */
-.lines{margin-top:8px;display:flex;flex-direction:column;gap:6px}
-.line{border:1px solid #eeeae1;border-radius:8px;padding:6px;background:#fdfcf9}
-.ltext{width:100%;border:1px solid var(--line);border-radius:6px;padding:6px 8px;background:#fff;font-size:13px}
-.lctl{display:flex;align-items:center;gap:6px;margin-top:6px;flex-wrap:wrap}
-.lctl input[type=number]{width:56px;border:1px solid var(--line);border-radius:6px;padding:3px 4px;font-size:11.5px;text-align:center;background:#fff}
-.lctl .lf{width:130px;border:1px solid var(--line);border-radius:6px;padding:4px 6px;font-size:11.5px;background:#fff}
-.lctl .n{display:flex;align-items:center;gap:3px;font-size:10px;color:var(--muted)}
-.lctl select{border:1px solid var(--line);border-radius:6px;padding:3px 4px;font-size:11.5px;background:#fff}
-.tgl{width:26px;height:26px;border:1px solid var(--line);border-radius:6px;background:#fff;font-size:12px;color:#5d5647;display:grid;place-items:center}
-.tgl.on{background:#2f6f5e;border-color:#2f6f5e;color:#fff}
-.del{width:26px;height:26px;border:1px solid var(--line);border-radius:6px;background:#fff;color:#9a9284;font-size:11px}
+/* ---------- lines editor ---------- */
+.lines{margin-top:8px;display:flex;flex-direction:column;gap:7px}
+.line{border:1px solid #eeeae1;border-radius:9px;padding:7px;background:#fdfcf9}
+.ltext{width:100%;border:1px solid var(--line);border-radius:7px;padding:8px;background:#fff;font-size:13px}
+.lctl{display:flex;align-items:center;gap:6px;margin-top:7px;flex-wrap:wrap}
+.lctl input[type=number]{width:54px;border:1px solid var(--line);border-radius:7px;padding:5px 4px;
+  font-size:11.5px;text-align:center;background:#fff;min-height:30px}
+.lctl .lf{width:132px;border:1px solid var(--line);border-radius:7px;padding:5px 7px;font-size:11.5px;
+  background:#fff;min-height:30px}
+.lctl .n{display:flex;align-items:center;gap:4px;font-size:10px;color:var(--muted)}
+.lctl select{border:1px solid var(--line);border-radius:7px;padding:4px 5px;font-size:11.5px;background:#fff;min-height:30px}
+.tgl{width:30px;height:30px;border:1px solid var(--line);border-radius:7px;background:#fff;font-size:12.5px;
+     color:#5d5647;display:grid;place-items:center;padding:0}
+.tgl.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.del{width:30px;height:30px;border:1px solid var(--line);border-radius:7px;background:#fff;color:#9a9284;
+     font-size:12px;padding:0}
 .del:hover{background:#ffece8;color:#b3352a;border-color:#f0c7bf}
 
-/* preview */
-.preview{display:flex;flex-direction:column;background:#e7e3da;border-left:1px solid var(--line);min-width:0;min-height:0}
-.preview-head{padding:11px 14px;border-bottom:1px solid #d8d2c5;display:flex;justify-content:space-between;align-items:center;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#6c6455;font-weight:700}
-.preview-body{overflow:auto;padding:18px 14px 40px;display:flex;flex-direction:column;align-items:center;gap:18px;flex:1;min-height:0}
+/* ---------- preview ---------- */
+.preview{display:flex;flex-direction:column;background:#e7e3da;border-left:1px solid var(--line);
+         min-width:0;min-height:0;z-index:90}
+.preview-head{display:flex;justify-content:space-between;align-items:center;gap:10px;
+  padding:11px 14px;padding-top:max(11px,calc(6px + env(safe-area-inset-top)));
+  border-bottom:1px solid #d8d2c5;background:#efece6;font-size:11px;text-transform:uppercase;
+  letter-spacing:.08em;color:#6c6455;font-weight:700}
+.preview-body{overflow:auto;padding:18px 14px 40px;display:flex;flex-direction:column;align-items:center;
+  gap:18px;flex:1;min-height:0;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.pv-close{display:none;width:34px;height:34px;border-radius:9px;border:1px solid #d8d2c5;background:#fff;
+  color:#4d4639;font-size:15px;line-height:1;place-items:center;padding:0}
 .frame{position:relative;flex:none;background:#fff;box-shadow:0 3px 12px rgba(0,0,0,.16)}
 .frame>.page{position:absolute!important;inset:0}
 .empty{color:#8a8272;text-align:center;font-size:13px;padding:40px 12px}
 #stage{position:fixed;top:0;left:-100000px;width:max-content;pointer-events:none}
-@media(max-width:1100px){.app{grid-template-columns:220px 1fr}.preview{display:none}}
+.scrim{display:none}
+
+/* ---------- responsive ---------- */
+@media (max-width:1180px){
+  .app{grid-template-columns:244px minmax(0,1fr)}
+  .preview{position:fixed;inset:0;transform:translateY(101%);visibility:hidden;border-left:0;
+    transition:transform .28s cubic-bezier(.32,.72,0,1),visibility .28s}
+  body.pv-open .preview{transform:none;visibility:visible}
+  .pvbtn{display:block}
+  .pv-close{display:grid}
+  .preview-body{padding:14px 10px max(30px,env(safe-area-inset-bottom))}
+}
+@media (max-width:860px){
+  .app{grid-template-columns:minmax(0,1fr)}
+  .sidebar{position:fixed;top:0;bottom:0;left:0;width:min(86vw,320px);transform:translateX(-103%);
+    transition:transform .26s cubic-bezier(.32,.72,0,1);box-shadow:0 10px 40px rgba(0,0,0,.45)}
+  body.nav-open .sidebar{transform:none}
+  .scrim{display:block;position:fixed;inset:0;z-index:75;background:rgba(15,18,17,.5);
+    opacity:0;pointer-events:none;transition:opacity .2s}
+  body.nav-open .scrim{opacity:1;pointer-events:auto}
+  .hamburger{display:grid}
+  .lbl{display:none}.lbl-sm{display:inline}
+  .btn.primary{padding:8px 13px}
+  .tab{flex:1;text-align:center;padding:12px 4px;font-size:12.5px}
+  .pvbtn{margin-left:0;height:34px;padding:0 12px;margin-right:2px}
+  .pane{padding:12px 12px 60px}
+  .content-actions{margin:-12px -12px 10px;padding:12px 12px 10px}
+  .card-head{gap:6px;padding:7px 8px}
+  .iconbtn{width:32px;height:32px;font-size:13px}
+  .card-body{padding:9px}
+  .settings{grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:9px}
+  .settings input,.settings select{min-height:42px;font-size:16px;padding:9px}
+  .t1,.t2,.ltext{padding:11px 10px;font-size:16px;min-height:44px}
+  .card-body textarea{font-size:16px;min-height:230px;padding:11px}
+  .chk{min-height:40px}.chk input{width:20px;height:20px}
+  .sel select,.mini{min-height:40px}
+  .line{padding:8px}
+  .lctl{gap:8px}
+  .lctl .lf{flex:1 1 100%;width:auto;height:40px;font-size:14px}
+  .lctl .n{flex:1 1 26%;min-width:0;font-size:11px}
+  .lctl .n input{flex:1;width:auto;min-width:0;height:40px;font-size:16px}
+  .lctl select{height:40px;font-size:16px}
+  .tgl,.del{width:40px;height:40px;font-size:14px}
+  .lctl .ltext{margin-bottom:0}
+  .badge{font-size:9px}
+}
+@media (max-width:400px){
+  .settings{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .lctl .n{flex:1 1 30%}
+}
 </style>
 
 <!-- ============ DOCUMENT / PRINT STYLES (single source of truth) ============ -->
@@ -129,7 +237,7 @@ button{cursor:pointer}
 <body>
 
 <div class="app">
-  <aside class="sidebar">
+  <aside class="sidebar" id="sidebar">
     <div class="brand">Bookpress</div>
     <button class="new" data-act="newBook">+ New book</button>
     <ul id="bookList"></ul>
@@ -139,34 +247,84 @@ button{cursor:pointer}
     </div>
   </aside>
 
+  <div class="scrim" data-act="closeNav"></div>
+
   <main class="main">
     <header class="toolbar">
-      <input id="bookTitle" class="titleInput" placeholder="Book title">
-      <button class="btn" data-act="addCustom">+ Custom page</button>
-      <button class="btn" data-act="addChapter">+ Chapter</button>
-      <button class="btn primary" data-act="exportPdf">Export PDF</button>
+      <button class="hamburger" data-act="toggleNav" aria-label="Books">☰</button>
+      <input id="bookTitle" class="titleInput" placeholder="Book title" aria-label="Book title">
+      <button class="btn primary" data-act="exportPdf">
+        <span class="lbl">Export PDF</span><span class="lbl-sm">PDF</span>
+      </button>
     </header>
 
-    <div class="settings" id="settings">
-      <label>Page W (mm)<input type="number" data-g="w" min="40" max="500" step="1"></label>
-      <label>Page H (mm)<input type="number" data-g="h" min="40" max="500" step="1"></label>
-      <label>Margin top<input type="number" data-g="mt" min="0" max="80" step="1"></label>
-      <label>Margin bottom<input type="number" data-g="mb" min="0" max="80" step="1"></label>
-      <label>Margin left<input type="number" data-g="ml" min="0" max="80" step="1"></label>
-      <label>Margin right<input type="number" data-g="mr" min="0" max="80" step="1"></label>
-      <label>Body font<input list="fonts" data-t="font"></label>
-      <label>Size (pt)<input type="number" data-t="size" min="4" max="40" step="0.5"></label>
-      <label>Leading<input type="number" data-t="leading" min="1" max="2.5" step="0.05"></label>
-      <label>Indent (mm)<input type="number" data-t="indent" min="0" max="60" step="1"></label>
-      <label>First number<input type="number" data-n="start" min="1" max="9999" step="1"></label>
-      <label>Numbering<select data-n="mode"><option value="all">All pages</option><option value="visible">Only numbered</option></select></label>
-    </div>
+    <nav class="tabbar">
+      <button class="tab on" data-tab="content">Content</button>
+      <button class="tab" data-tab="design">Design</button>
+      <button class="pvbtn" data-act="openPv">Preview</button>
+    </nav>
 
-    <div class="pages" id="pages"></div>
+    <div class="panes">
+      <div class="pane on" data-pane="content">
+        <div class="content-actions">
+          <button class="btn" data-act="addChapter">+ Chapter</button>
+          <button class="btn" data-act="addCustom">+ Custom page</button>
+        </div>
+        <div class="pages" id="pages"></div>
+      </div>
+
+      <div class="pane" data-pane="design">
+        <div class="design">
+          <section class="group">
+            <h3>Page size</h3>
+            <div class="chips">
+              <button class="chip" data-act="preset" data-preset="a5">A5</button>
+              <button class="chip" data-act="preset" data-preset="a4">A4</button>
+              <button class="chip" data-act="preset" data-preset="a6">A6</button>
+              <button class="chip" data-act="preset" data-preset="trade">6 × 9 in</button>
+              <button class="chip" data-act="preset" data-preset="digest">5.5 × 8.5 in</button>
+            </div>
+            <div class="settings">
+              <label>Page W (mm)<input type="number" data-g="w"  min="40" max="500" step="0.1" inputmode="decimal"></label>
+              <label>Page H (mm)<input type="number" data-g="h"  min="40" max="500" step="0.1" inputmode="decimal"></label>
+              <label>Margin top<input type="number" data-g="mt" min="0"  max="80"  step="0.5" inputmode="decimal"></label>
+              <label>Margin bottom<input type="number" data-g="mb" min="0" max="80" step="0.5" inputmode="decimal"></label>
+              <label>Margin left<input type="number" data-g="ml" min="0" max="80" step="0.5" inputmode="decimal"></label>
+              <label>Margin right<input type="number" data-g="mr" min="0" max="80" step="0.5" inputmode="decimal"></label>
+            </div>
+          </section>
+
+          <section class="group">
+            <h3>Chapter body text</h3>
+            <div class="settings">
+              <label>Body font<input list="fonts" data-t="font"></label>
+              <label>Size (pt)<input type="number" data-t="size" min="4" max="40" step="0.5" inputmode="decimal"></label>
+              <label>Leading<input type="number" data-t="leading" min="1" max="2.5" step="0.05" inputmode="decimal"></label>
+              <label>Indent (mm)<input type="number" data-t="indent" min="0" max="60" step="1" inputmode="numeric"></label>
+            </div>
+          </section>
+
+          <section class="group">
+            <h3>Page numbers</h3>
+            <div class="settings">
+              <label>First number<input type="number" data-n="start" min="1" max="9999" step="1" inputmode="numeric"></label>
+              <label>Numbering<select data-n="mode">
+                <option value="all">All pages</option>
+                <option value="visible">Only numbered</option>
+              </select></label>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
   </main>
 
-  <section class="preview">
-    <div class="preview-head"><span>Preview</span><span id="pageInfo">—</span></div>
+  <section class="preview" id="preview">
+    <div class="preview-head">
+      <span>Preview</span>
+      <span id="pageInfo">—</span>
+      <button class="pv-close" data-act="closePv" aria-label="Close preview">✕</button>
+    </div>
     <div class="preview-body" id="previewBody"></div>
   </section>
 </div>
@@ -195,6 +353,7 @@ const esc = s => String(s == null ? '' : s)
   .replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 const num = (v, d) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
 const stage = $('#stage');
+const SMALL = '(max-width:1180px)';
 
 /* ============================ model ============================ */
 const KEY = 'bookpress.v1';
@@ -219,6 +378,14 @@ function newChapter() {
   return { id: uid(), kind: 'chapter', title: '', subtitle: '', md: '' };
 }
 
+const PRESETS = {
+  a5:     [148, 210],
+  a4:     [210, 297],
+  a6:     [105, 148],
+  trade:  [152.4, 228.6],
+  digest: [139.7, 215.9]
+};
+
 let state = loadState();
 function loadState() {
   try {
@@ -238,8 +405,8 @@ let saveT, prevT;
 function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
 function queue() {
   clearTimeout(saveT); clearTimeout(prevT);
-  saveT  = setTimeout(save, 300);
-  prevT  = setTimeout(renderPreview, 260);
+  saveT = setTimeout(save, 300);
+  prevT = setTimeout(renderPreview, 260);
 }
 
 /* ============================ markdown ============================ */
@@ -283,18 +450,17 @@ function lineEl(ln, ty) {
   const d = document.createElement('div');
   d.className = 'cline';
   d.style.fontFamily = ln.font || ty.font;
-  d.style.fontSize   = num(ln.size, 12) + 'pt';
+  d.style.fontSize = num(ln.size, 12) + 'pt';
   d.style.marginBottom = num(ln.space, 4) + 'mm';
-  d.style.marginLeft   = num(ln.indent, 0) + 'mm';
-  d.style.textAlign    = ln.align || 'left';
-  d.style.fontWeight   = ln.bold ? '700' : '400';
-  d.style.fontStyle    = ln.italic ? 'italic' : 'normal';
+  d.style.marginLeft = num(ln.indent, 0) + 'mm';
+  d.style.textAlign = ln.align || 'left';
+  d.style.fontWeight = ln.bold ? '700' : '400';
+  d.style.fontStyle = ln.italic ? 'italic' : 'normal';
   d.textContent = ln.text || '';
   return d;
 }
 
-/* splits a block at the last character whose line bottom fits above limitY.
-   returns a DocumentFragment of the removed tail, or null. */
+/* splits a block at the last character whose line bottom fits above limitY */
 function splitNode(el, limitY) {
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   const nodes = [];
@@ -327,7 +493,7 @@ function splitNode(el, limitY) {
     if (bottomAt(mid) <= limitY) { best = mid; lo = mid + 1; } else hi = mid - 1;
   }
   if (best < 0) return null;
-  while (best > 0 && !/\s/.test(flat[best]) && !/\s/.test(flat[best - 1])) best--;  // snap to word edge
+  while (best > 0 && !/\s/.test(flat[best]) && !/\s/.test(flat[best - 1])) best--;
   if (best <= 0) return null;
 
   const p = at(best);
@@ -365,8 +531,9 @@ function splitList(list, limitY) {
   return tail;
 }
 
-function buildPages(bk) {
-  stage.innerHTML = '';
+function buildPages(bk, mount) {
+  mount = mount || stage;
+  mount.innerHTML = '';
   const g = bk.geometry, ty = bk.type;
   const out = [];
   const ctx = { inner: null, dirty: false, src: null };
@@ -376,18 +543,18 @@ function buildPages(bk) {
   function makePage(src) {
     const page = document.createElement('div');
     page.className = 'page';
-    page.style.width  = num(g.w, 148) + 'mm';
+    page.style.width = num(g.w, 148) + 'mm';
     page.style.height = num(g.h, 210) + 'mm';
 
     const inner = document.createElement('div');
     inner.className = 'page-inner';
-    inner.style.left   = num(g.ml, 16) + 'mm';
-    inner.style.top    = num(g.mt, 18) + 'mm';
-    inner.style.width  = contentW() + 'mm';
+    inner.style.left = num(g.ml, 16) + 'mm';
+    inner.style.top = num(g.mt, 18) + 'mm';
+    inner.style.width = contentW() + 'mm';
     inner.style.height = contentH() + 'mm';
 
     page.appendChild(inner);
-    stage.appendChild(page);
+    mount.appendChild(page);
 
     const rec = { el: page, inner, src, show: src.kind === 'custom' ? src.number !== false : true };
     out.push(rec);
@@ -403,9 +570,9 @@ function buildPages(bk) {
     const ir = ctx.inner.getBoundingClientRect();
     const br = block.getBoundingClientRect();
 
-    if (br.bottom <= ir.bottom + 0.5) { ctx.dirty = true; return; }        // fits
+    if (br.bottom <= ir.bottom + 0.5) { ctx.dirty = true; return; }   // fits
 
-    if (br.height + 2 <= ir.height && ctx.dirty) {                         // would fit on a fresh page
+    if (br.height + 2 <= ir.height && ctx.dirty) {                     // would fit on a fresh page
       block.remove(); makePage(ctx.src); return placeFlow(block, depth + 1);
     }
 
@@ -417,7 +584,7 @@ function buildPages(bk) {
       const frag = splitNode(block, ir.bottom);
       if (frag) { tail = block.cloneNode(false); tail.appendChild(frag); }
     }
-    if (tail && beforeLen && (tail.textContent || '').length >= beforeLen) tail = null;  // no progress
+    if (tail && beforeLen && (tail.textContent || '').length >= beforeLen) tail = null;
 
     if (!tail) {
       if (!ctx.dirty) { ctx.dirty = true; return; }
@@ -439,24 +606,23 @@ function buildPages(bk) {
       wrap.style.flexDirection = 'column';
       wrap.style.height = '100%';
       wrap.style.justifyContent = src.valign === 'center' ? 'center'
-                                : src.valign === 'bottom' ? 'flex-end' : 'flex-start';
+        : src.valign === 'bottom' ? 'flex-end' : 'flex-start';
       (src.lines || []).forEach(ln => wrap.appendChild(lineEl(ln, ty)));
       rec.inner.appendChild(wrap);
       ctx.dirty = true;
       return;
     }
 
-    // chapter: title / subtitle / flowing markdown
     const inner = rec.inner;
     inner.classList.add('flow-text');
     inner.style.fontFamily = ty.font || 'Georgia, serif';
-    inner.style.fontSize   = num(ty.size, 11) + 'pt';
+    inner.style.fontSize = num(ty.size, 11) + 'pt';
     inner.style.lineHeight = String(num(ty.leading, 1.5));
     inner.style.setProperty('--indent', num(ty.indent, 8) + 'mm');
 
     let html = '';
-    if ((src.title    || '').trim()) html += '<h1 class="ch-title">' + esc(src.title) + '</h1>';
-    if ((src.subtitle || '').trim()) html += '<p class="ch-sub">'   + esc(src.subtitle) + '</p>';
+    if ((src.title || '').trim()) html += '<h1 class="ch-title">' + esc(src.title) + '</h1>';
+    if ((src.subtitle || '').trim()) html += '<p class="ch-sub">' + esc(src.subtitle) + '</p>';
     html += mdToHTML(src.md || '');
 
     inner.innerHTML = html;
@@ -466,7 +632,6 @@ function buildPages(bk) {
     blocks.forEach(b => placeFlow(b, 0));
   });
 
-  // page numbers
   const mode = (bk.numbering && bk.numbering.mode) || 'all';
   let n = Math.max(1, num(bk.numbering && bk.numbering.start, 1)) - 1;
   out.forEach(rec => {
@@ -491,19 +656,23 @@ function renderPreview() {
   livePages = recs;
 
   const host = $('#previewBody');
-  const avail = Math.max(140, host.clientWidth - 32);
-  const k = pxPerMm();
-  const wpx = Math.max(10, num(bk.geometry.w, 148)) * k;
-  const scale = Math.min(1, avail / wpx);
-
   host.innerHTML = '';
   if (!recs.length) {
     host.innerHTML = '<div class="empty">Add a chapter or a custom page to see pages here.</div>';
+    $('#pageInfo').textContent = '0 pages';
+    return;
   }
+
+  const k = pxPerMm();
+  let avail = host.clientWidth - (window.innerWidth <= 1180 ? 24 : 32);
+  if (avail < 120) avail = Math.min(window.innerWidth, 480) - 40;   // panel not measured yet
+  const wpx = Math.max(10, num(bk.geometry.w, 148)) * k;
+  const scale = Math.min(1, avail / wpx);
+
   recs.forEach(rec => {
     const frame = document.createElement('div');
     frame.className = 'frame';
-    frame.style.width  = (num(bk.geometry.w, 148) * k * scale) + 'px';
+    frame.style.width = (num(bk.geometry.w, 148) * k * scale) + 'px';
     frame.style.height = (num(bk.geometry.h, 210) * k * scale) + 'px';
     rec.el.style.transformOrigin = '0 0';
     rec.el.style.transform = 'scale(' + scale + ')';
@@ -519,19 +688,24 @@ function renderPreview() {
 /* ============================ export ============================ */
 function exportPDF() {
   const bk = book();
-  if (!livePages.length) { alert('Nothing to export yet — add a chapter or a custom page.'); return; }
-  const g = bk.geometry;
-  const docCss = document.getElementById('docStyles').textContent;
+  const tmp = document.createElement('div');
+  tmp.style.cssText = 'position:fixed;top:0;left:-100000px;width:max-content;pointer-events:none';
+  document.body.appendChild(tmp);
 
-  const body = livePages.map(rec => {
+  const recs = buildPages(bk, tmp);
+  if (!recs.length) { tmp.remove(); alert('Nothing to export yet — add a chapter or a custom page.'); return; }
+
+  const body = recs.map(rec => {
     const c = rec.el.cloneNode(true);
     c.style.transform = '';
-    c.style.boxShadow = 'none';
     return c.outerHTML;
   }).join('');
+  tmp.remove();
 
+  const g = bk.geometry;
+  const docCss = document.getElementById('docStyles').textContent;
   const css = `
-    @page { size: ${num(g.w,148)}mm ${num(g.h,210)}mm; margin: 0; }
+    @page { size: ${num(g.w, 148)}mm ${num(g.h, 210)}mm; margin: 0; }
     html,body { margin:0; padding:0; background:#fff; }
     * { box-sizing:border-box; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
     .page { transform:none !important; box-shadow:none !important; margin:0 !important;
@@ -554,6 +728,28 @@ function exportPDF() {
   document.body.appendChild(f);
 }
 
+/* ============================ chrome (tabs / drawers) ============================ */
+let activeTab = 'content';
+
+function setTab(name) {
+  activeTab = name;
+  $$('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
+  $$('.pane').forEach(p => p.classList.toggle('on', p.dataset.pane === name));
+  closeNav();
+}
+function openPreview() {
+  document.body.classList.add('pv-open');
+  requestAnimationFrame(() => requestAnimationFrame(renderPreview));
+}
+function closePreview() { document.body.classList.remove('pv-open'); }
+function openNav() { document.body.classList.add('nav-open'); }
+function closeNav() { document.body.classList.remove('nav-open'); }
+
+$$('.tab').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closePreview(); closeNav(); }
+});
+
 /* ============================ UI render ============================ */
 function renderBooks() {
   $('#bookList').innerHTML = state.books.map(b => `
@@ -566,9 +762,9 @@ function renderBooks() {
 
 function syncSettings() {
   const bk = book();
-  $$('#settings [data-g]').forEach(i => i.value = bk.geometry[i.dataset.g]);
-  $$('#settings [data-t]').forEach(i => i.value = bk.type[i.dataset.t]);
-  $$('#settings [data-n]').forEach(i => i.value = bk.numbering[i.dataset.n]);
+  $$('[data-g]').forEach(i => i.value = bk.geometry[i.dataset.g]);
+  $$('[data-t]').forEach(i => i.value = bk.type[i.dataset.t]);
+  $$('[data-n]').forEach(i => i.value = bk.numbering[i.dataset.n]);
   $('#bookTitle').value = bk.title || '';
 }
 
@@ -585,13 +781,13 @@ function lineRow(ln) {
     <input class="ltext" data-lf="text" value="${esc(ln.text)}" placeholder="Text…">
     <div class="lctl">
       <input class="lf" list="fonts" data-lf="font" value="${esc(ln.font || '')}" placeholder="font family">
-      <label class="n">pt<input type="number" data-lf="size"   value="${num(ln.size, 12)}"  min="4" max="96" step="0.5" title="Font size"></label>
-      <label class="n">↕<input type="number" data-lf="space"  value="${num(ln.space, 4)}"  min="0" max="60" step="0.5" title="Space after (mm)"></label>
-      <label class="n">→<input type="number" data-lf="indent" value="${num(ln.indent, 0)}" min="0" max="80" step="1"   title="Left indent (mm)"></label>
+      <label class="n">pt<input type="number" inputmode="decimal" data-lf="size" value="${num(ln.size, 12)}" min="4" max="96" step="0.5" title="Font size"></label>
+      <label class="n">↕<input type="number" inputmode="decimal" data-lf="space" value="${num(ln.space, 4)}" min="0" max="60" step="0.5" title="Space after (mm)"></label>
+      <label class="n">→<input type="number" inputmode="decimal" data-lf="indent" value="${num(ln.indent, 0)}" min="0" max="80" step="1" title="Left indent (mm)"></label>
       <select data-lf="align" title="Alignment">
         ${aligns.map(a => `<option value="${a}" ${ln.align === a ? 'selected' : ''}>${a[0].toUpperCase()}</option>`).join('')}
       </select>
-      <button class="tgl ${ln.bold ? 'on' : ''}"   data-tgl="bold"   title="Bold"><b>B</b></button>
+      <button class="tgl ${ln.bold ? 'on' : ''}" data-tgl="bold" title="Bold"><b>B</b></button>
       <button class="tgl ${ln.italic ? 'on' : ''}" data-tgl="italic" title="Italic"><i>I</i></button>
       <button class="del" data-act="delLine" title="Remove line">✕</button>
     </div>
@@ -601,15 +797,15 @@ function lineRow(ln) {
 function customCard(p, i) {
   return `<article class="card" data-id="${p.id}">
     <div class="card-head">
-      <span class="badge">Custom page</span><span class="idx">#${i + 1}</span>
+      <span class="badge">Custom</span><span class="idx">#${i + 1}</span>
       <span class="grow"></span>${cardActions()}
     </div>
     <div class="card-body">
       <div class="row">
-        <label class="chk"><input type="checkbox" data-f="number" ${p.number !== false ? 'checked' : ''}> Page number</label>
-        <label class="sel">Vertical
+        <label class="chk"><input type="checkbox" data-f="number" ${p.number !== false ? 'checked' : ''}> Number</label>
+        <label class="sel">Align
           <select data-f="valign">
-            <option value="top"    ${p.valign === 'top'    ? 'selected' : ''}>Top</option>
+            <option value="top" ${p.valign === 'top' ? 'selected' : ''}>Top</option>
             <option value="center" ${p.valign === 'center' ? 'selected' : ''}>Center</option>
             <option value="bottom" ${p.valign === 'bottom' ? 'selected' : ''}>Bottom</option>
           </select>
@@ -628,10 +824,10 @@ function chapterCard(p, i) {
       <span class="grow"></span>${cardActions()}
     </div>
     <div class="card-body">
-      <input class="t1" data-f="title"    value="${esc(p.title)}"    placeholder="Chapter title (optional)">
+      <input class="t1" data-f="title" value="${esc(p.title)}" placeholder="Chapter title (optional)">
       <input class="t2" data-f="subtitle" value="${esc(p.subtitle)}" placeholder="Subtitle (optional)">
       <textarea data-f="md" spellcheck="false" placeholder="Paste a chapter's worth of Markdown here…">${esc(p.md)}</textarea>
-      <div class="hint">Indent a letter or poem with <code>&gt;</code> at the start of the block — line breaks are preserved. Page numbers always show on chapters.</div>
+      <div class="hint">Indent a letter or poem with <code>&gt;</code> at the start of the block. Page numbers always show on chapters.</div>
     </div>
   </article>`;
 }
@@ -676,7 +872,7 @@ function onField(e) {
     return;
   }
 
-  if (t.closest('#settings')) {
+  if (t.closest('.design')) {
     if (t.dataset.g) bk.geometry[t.dataset.g] = t.type === 'number' ? num(t.value, num(bk.geometry[t.dataset.g], 0)) : t.value;
     else if (t.dataset.t) bk.type[t.dataset.t] = t.type === 'number' ? num(t.value, num(bk.type[t.dataset.t], 0)) : t.value;
     else if (t.dataset.n) bk.numbering[t.dataset.n] = t.type === 'number' ? num(t.value, 1) : t.value;
@@ -694,7 +890,7 @@ document.addEventListener('click', e => {
   const btn = e.target.closest('[data-act]');
   if (!btn) {
     const li = e.target.closest('#bookList li');
-    if (li) { state.activeId = li.dataset.bid; save(); renderAll(); }
+    if (li) { state.activeId = li.dataset.bid; save(); closeNav(); renderAll(); }
     return;
   }
   const act = btn.dataset.act;
@@ -708,12 +904,25 @@ document.addEventListener('click', e => {
     if (j < 0 || j >= bk.pages.length) return;
     [bk.pages[idx], bk.pages[j]] = [bk.pages[j], bk.pages[idx]];
   };
+  const scrollToEnd = () => {
+    const pane = $('.pane.on');
+    if (pane) pane.scrollTop = pane.scrollHeight;
+  };
 
   switch (act) {
+    case 'toggleNav': document.body.classList.toggle('nav-open'); return;
+    case 'closeNav': closeNav(); return;
+    case 'openPv': openPreview(); return;
+    case 'closePv': closePreview(); return;
+    case 'preset': {
+      const pr = PRESETS[btn.dataset.preset];
+      if (pr) { bk.geometry.w = pr[0]; bk.geometry.h = pr[1]; }
+      save(); syncSettings(); renderPreview(); return;
+    }
     case 'newBook': {
       const b = newBook('Book ' + (state.books.length + 1));
       state.books.push(b); state.activeId = b.id;
-      save(); renderAll(); return;
+      save(); closeNav(); renderAll(); return;
     }
     case 'delBook': {
       const id = btn.dataset.bid;
@@ -723,10 +932,10 @@ document.addEventListener('click', e => {
       if (state.activeId === id) state.activeId = state.books[0].id;
       save(); renderAll(); return;
     }
-    case 'addCustom':  bk.pages.push(newCustom()); break;
+    case 'addCustom': bk.pages.push(newCustom()); break;
     case 'addChapter': bk.pages.push(newChapter()); break;
-    case 'up':    move(-1); break;
-    case 'down':  move(1); break;
+    case 'up': move(-1); break;
+    case 'down': move(1); break;
     case 'dup': {
       if (!p) return;
       const copy = JSON.parse(JSON.stringify(p));
@@ -742,8 +951,8 @@ document.addEventListener('click', e => {
       if (p) p.lines.push({ id: uid(), text: '', font: '', size: 12, space: 4, indent: 0, align: 'left', bold: false, italic: false });
       break;
     case 'delLine': {
-      const lineEl = btn.closest('.line');
-      if (p && lineEl) p.lines = p.lines.filter(l => l.id !== lineEl.dataset.lid);
+      const row = btn.closest('.line');
+      if (p && row) p.lines = p.lines.filter(l => l.id !== row.dataset.lid);
       break;
     }
     case 'exportPdf': exportPDF(); return;
@@ -759,9 +968,10 @@ document.addEventListener('click', e => {
     default: return;
   }
   save(); renderPages(); renderPreview();
+  if (act === 'addCustom' || act === 'addChapter' || act === 'addLine') scrollToEnd();
 });
 
-/* bold / italic toggles — no full re-render, keeps caret */
+/* bold / italic toggles — no re-render, keeps caret */
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-tgl]');
   if (!t) return;
@@ -787,7 +997,7 @@ $('#importJson').addEventListener('change', e => {
       if (!data || !Array.isArray(data.books) || !data.books.length) throw new Error('bad file');
       state = data;
       if (!state.books.some(b => b.id === state.activeId)) state.activeId = state.books[0].id;
-      save(); renderAll();
+      save(); closeNav(); renderAll();
     } catch (err) { alert('Could not read that backup: ' + err.message); }
   };
   r.readAsText(file);
@@ -797,6 +1007,7 @@ $('#importJson').addEventListener('change', e => {
 /* layout */
 let rz;
 window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(renderPreview, 250); });
+window.addEventListener('orientationchange', () => setTimeout(renderPreview, 350));
 
 /* go */
 renderAll();
